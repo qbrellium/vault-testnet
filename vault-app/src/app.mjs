@@ -231,7 +231,14 @@ function forget() {
 }
 
 // ---------- wire up ----------
-const on = (id, fn) => $(id).addEventListener('click', () => { fn(); });
+// one action at a time: a second click while a step is still running is ignored, so the same
+// transaction can never be queued twice in the wallet
+let running = false;
+const on = (id, fn) => $(id).addEventListener('click', async () => {
+  if (running) { say('Still working on the previous step. Finish or cancel it in your wallet first.'); return; }
+  running = true;
+  try { await fn(); } finally { running = false; }
+});
 on('connect', connect);
 on('use-vault', useVault);
 on('create', startSetup);

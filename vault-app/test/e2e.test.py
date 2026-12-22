@@ -46,7 +46,10 @@ def run_user(b, acct, level, amount_in, amount_out):
     check(f"[{level}] not registered at first, setup shown", page.text_content("#st-level") == "not registered" and page.is_visible("#s-setup"))
     # faucet: one claim works, a second one the same day sends nothing
     check(f"[{level}] faucet shown for the faucet token", page.is_visible("#p-faucet") and page.text_content("#f-amount") == "100")
-    page.click("#claim"); wait_log(page, "Claim test tokens: done")
+    n0 = page.evaluate("window.__sent.length")
+    page.evaluate("() => { const b = document.getElementById('claim'); b.click(); b.click(); b.click(); }")
+    wait_log(page, "Claim test tokens: done")
+    check(f"[{level}] three fast clicks on the faucet send one transaction", page.evaluate("window.__sent.length") == n0 + 1 and "Still working on the previous step" in page.text_content("#log"), page.evaluate("window.__sent.length") - n0)
     try: page.wait_for_function("() => document.getElementById('st-wallet').textContent === '100'", timeout=60000)
     except Exception: pass
     check(f"[{level}] claim puts 100 in the wallet", page.text_content("#st-wallet") == "100", page.text_content("#st-wallet"))
