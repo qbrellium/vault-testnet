@@ -1,0 +1,246 @@
+// Qbrellium Vault page: wallet glue and UI. Keys live only in page memory. No storage of keys or phrases.
+import * as C from './core.mjs';
+
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $('log').textContent = t + '\n' + $('log').textContent; };
+const show = (id, on = true) => { $(id).hidden = !on; };
+
+let eth = null, account = null, vault = null, tokenAddr = null, decimals = 18;
+let faucet = 0n;   // claim amount if the vault's token has an open faucet, else 0
+let draft = null;   // { level, phrase, seed } during setup, before the backup check
+let key = null;     // the account's ML-DSA key once loaded
+
+// ---------- wallet ----------
+const announced = [];
+window.addEventListener('eip6963:announceProvider', (e) => announced.push(e.detail));
+async function findWallet(ms = 4000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (window.ethereum) return window.ethereum;
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    if (announced.length) return announced[0].provider;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+}
+const errText = (e) => (e && (e.code !== undefined ? `[${e.code}] ` : '') + (e.message || String(e))) || 'error';
+const rpc = (method, params = []) => eth.request({ method, params });
+const call = async (to, data) => rpc('eth_call', [{ to, data: C.toHex(data) }, 'latest']);
+const callU = async (to, data) => BigInt(await call(to, data));
+
+async function ensureChain() {
+  const id = parseInt(await rpc('eth_chainId'), 16);
+  if (id === C.CHAIN_ID) return;
+  try {
+    await rpc('wallet_switchEthereumChain', [{ chainId: '0x' + C.CHAIN_ID.toString(16) }]);
+  } catch (e) {
+    throw new Error('Please switch your wallet to Base Sepolia (chain id 84532). ' + errText(e));
+  }
+  if (parseInt(await rpc('eth_chainId'), 16) !== C.CHAIN_ID) throw new Error('This page only runs on Base Sepolia.');
+}
+
+async function connect() {
+  say('Looking for a wallet…');
+  eth = await findWallet();
+  if (!eth) { say('No wallet found. Open this page in a browser with a wallet extension.'); return false; }
+  try {
+    const accs = await rpc('eth_requestAccounts');
+    account = accs[0];
+    await ensureChain();
+  } catch (e) { say('Connect failed: ' + errText(e)); return false; }
+  $('account').textContent = account;
+  show('s-vault');
+  try { const v = localStorage.getItem('qb-vault-v1'); if (v && !$('vault').value) $('vault').value = v; } catch {}
+  say('Connected: ' + account);
+  return true;
+}
+
+async function sendTx(label, to, data) {
+  await ensureChain();
+  const tx = { from: account, to, data: C.toHex(data) };
+  say(label + ': estimating gas…');
+  const est = BigInt(await rpc('eth_estimateGas', [tx]));
+  let gas = (est * 12n) / 10n; if (gas > 16_000_000n) gas = 16_000_000n;
+  tx.gas = '0x' + gas.toString(16);
+  say(`${label}: confirm in your wallet (${(data.length / 1024).toFixed(1)} KB of data)…`);
+  const hash = await rpc('eth_sendTransaction', [tx]);
+  say(label + ': sent ' + hash + ', waiting…');
+  for (let i = 0; i < 180; i++) {
+    const r = await rpc('eth_getTransactionReceipt', [hash]);
+    if (r) {
+      if (parseInt(r.status, 16) !== 1) throw new Error(label + ' failed on-chain (reverted). ' + hash);
+      say(label + ': done. ' + hash);
+      return r;
+    }
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+  throw new Error(label + ': no receipt after 6 minutes. ' + hash);
+}
+
+// ---------- state ----------
+async function refresh() {
+  if (!vault) return;
+  const level = Number(await callU(vault, C.calldata.addr('levelOf', account)));
+  const bal = await callU(vault, C.calldata.addr('balanceOf', account));
+  const tbal = await callU(tokenAddr, C.calldata.addr('balanceOf', account));
+  $('st-level').textContent = level ? 'ML-DSA-' + level : 'not registered';
+  $('st-vault').textContent = C.formatAmount(bal, decimals);
+  $('st-wallet').textContent = C.formatAmount(tbal, decimals);
+  show('s-setup', !level);
+  show('s-deposit', !!level);
+  show('s-withdraw', !!level);
+  if (level && $('w-to').value === '') $('w-to').value = account;
+  return level;
+}
+
+async function useVault() {
+  const v = $('vault').value.trim();
+  if (!C.isAddress(v)) { say('That is not a contract address.'); return; }
+  try {
+    const code = await rpc('eth_getCode', [v, 'latest']);
+    if (!code || code === '0x') { say('No contract at that address on Base Sepolia.'); return; }
+    const t = await call(v, C.calldata.none('token'));
+    tokenAddr = '0x' + t.slice(-40);
+    decimals = Number(await callU(tokenAddr, C.calldata.none('decimals')));
+    vault = v;
+    // only our test token has claim(); for any other token this call reverts and the faucet stays hidden
+    try { faucet = await callU(tokenAddr, C.calldata.none('CLAIM_AMOUNT')); } catch { faucet = 0n; }
+    show('p-faucet', faucet > 0n);
+    if (faucet > 0n) $('f-amount').textContent = C.formatAmount(faucet, decimals);
+    try { localStorage.setItem('qb-vault-v1', v); } catch {}
+    show('s-status');
+    await refresh();
+    say('Vault loaded.');
+  } catch (e) { say('Could not read the vault: ' + errText(e)); }
+}
+
+async function doClaim() {
+  if (!vault || faucet === 0n) return;
+  try {
+    const next = await callU(tokenAddr, C.calldata.addr('nextClaimAt', account));
+    const block = await rpc('eth_getBlockByNumber', ['latest', false]);
+    if (BigInt(block.timestamp) < next) {
+      say('This address already claimed today. You can claim again after ' + new Date(Number(next) * 1000).toISOString().replace('.000Z', ' UTC').replace('T', ' ') + '.');
+      return;
+    }
+    await sendTx('Claim test tokens', tokenAddr, C.calldata.none('claim'));
+    await refresh();
+  } catch (e) { say('Claim failed: ' + errText(e)); }
+}
+
+// ---------- setup: level, phrase, backup check, register ----------
+function startSetup() {
+  const level = Number(document.querySelector('input[name=level]:checked')?.value);
+  if (![65, 87].includes(level)) { say('Choose a level first.'); return; }
+  if (!$('permanent').checked) { say('Please confirm that the level and the key are permanent.'); return; }
+  const phrase = C.newPhrase();
+  draft = { level, phrase, seed: C.seedFromPhrase(phrase) };
+  const box = $('words'); box.textContent = '';
+  phrase.split(' ').forEach((w, i) => {
+    const d = document.createElement('div'); d.className = 'w';
+    d.textContent = `${i + 1}. ${w}`; box.appendChild(d);
+  });
+  show('p-words'); show('p-check', false);
+  $('wrote').checked = false;
+  say(`A new ML-DSA-${level} recovery phrase was created in this page's memory.`);
+}
+
+function hideWords() {
+  if (!$('wrote').checked) { say('Write the 24 words on paper first.'); return; }
+  $('words').textContent = '';
+  show('p-words', false); show('p-check');
+  $('retype').value = '';
+  say('Words hidden. Type them back from your paper.');
+}
+
+async function checkAndRegister() {
+  if (!draft) { say('Create a phrase first.'); return; }
+  let seed;
+  try { seed = C.seedFromPhrase($('retype').value); } catch (e) { say('Phrase check failed: ' + e.message); return; }
+  if (C.toHex(seed) !== C.toHex(draft.seed)) { say('These words do not match the phrase you were shown. Check your paper.'); return; }
+  try {
+    say('Phrase matches. Building your key (this can take a few seconds)…');
+    await new Promise((r) => setTimeout(r, 30));
+    const k = C.keyFromSeed(draft.level, seed);
+    const msg = C.registerMessage({ chainId: C.CHAIN_ID, vault, account, level: k.level, pkHash: k.pkHash });
+    const sig = C.sign(k, msg);
+    if (k.level === 87) say('Note: ML-DSA-87 transactions are large. If your wallet offers "gas paid by" a sponsor, choose to pay the gas yourself in ETH.');
+    await sendTx('Register ML-DSA-' + k.level, vault, C.calldata.register(k.level, k.pk, sig));
+    key = k; draft = null; $('retype').value = '';
+    show('p-check', false); show('w-load', false); show('w-ready');
+    await refresh();
+  } catch (e) { say('Register failed: ' + errText(e)); }
+}
+
+// ---------- deposit ----------
+async function doDeposit() {
+  try {
+    const amount = C.parseAmount($('d-amount').value, decimals);
+    if (!$('d-have').checked) throw new Error('confirm that you still have your 24 words; without them a deposit can never be withdrawn');
+    const allowance = await callU(tokenAddr, C.calldata.addr2('allowance', account, vault));
+    if (allowance < amount) await sendTx('Approve exactly this amount', tokenAddr, C.calldata.approve(vault, amount));
+    await sendTx('Deposit', vault, C.calldata.deposit(amount));
+    $('d-amount').value = ''; $('d-have').checked = false;
+    await refresh();
+  } catch (e) { say('Deposit failed: ' + errText(e)); }
+}
+
+// ---------- withdraw ----------
+async function loadKey() {
+  try {
+    const seed = C.seedFromPhrase($('w-phrase').value);
+    const level = Number(await callU(vault, C.calldata.addr('levelOf', account)));
+    if (!level) throw new Error('this account is not registered in the vault');
+    say(`Building your ML-DSA-${level} key…`);
+    await new Promise((r) => setTimeout(r, 30));
+    const k = C.keyFromSeed(level, seed); // the level always comes from the contract
+    const onchain = (await call(vault, C.calldata.addr('pqKeyHash', account))).toLowerCase();
+    if (C.toHex(k.fingerprint) !== onchain) throw new Error('this phrase is not the key registered for this account');
+    key = k; $('w-phrase').value = '';
+    show('w-load', false); show('w-ready');
+    say('Key loaded. It matches the key registered on-chain.');
+  } catch (e) { say('Could not load the key: ' + errText(e)); }
+}
+
+async function doWithdraw() {
+  try {
+    if (!key) throw new Error('load your key first');
+    const to = $('w-to').value.trim();
+    if (!C.isAddress(to)) throw new Error('invalid recipient address');
+    if ([vault, tokenAddr].some((a) => a.toLowerCase() === to.toLowerCase())) throw new Error('the recipient cannot be the vault or the token contract');
+    const amount = C.parseAmount($('w-amount').value, decimals);
+    const nonce = await callU(vault, C.calldata.addr('nonces', account));
+    const block = await rpc('eth_getBlockByNumber', ['latest', false]);
+    const now = BigInt(block.timestamp);
+    const deadline = C.checkDeadline(now + BigInt(C.DEFAULT_VALIDITY_S), now);
+    const msg = C.withdrawMessage({ chainId: C.CHAIN_ID, vault, account, to, amount, nonce, deadline });
+    const sig = C.sign(key, msg);
+    if (key.level === 87) say('Note: if your wallet offers "gas paid by" a sponsor, choose to pay the gas yourself in ETH.');
+    await sendTx(`Withdraw (signature valid 5 minutes)`, vault, C.calldata.withdraw(to, amount, deadline, key.pk, sig));
+    $('w-amount').value = '';
+    await refresh();
+  } catch (e) { say('Withdraw failed: ' + errText(e)); }
+}
+
+function forget() {
+  key = null; draft = null;
+  for (const id of ['retype', 'w-phrase']) $(id).value = '';
+  $('words').textContent = '';
+  show('w-load'); show('w-ready', false); show('p-words', false); show('p-check', false);
+  say('Key removed from this page. (The browser may still hold copies in memory until the tab is closed.)');
+}
+
+// ---------- wire up ----------
+const on = (id, fn) => $(id).addEventListener('click', () => { fn(); });
+on('connect', connect);
+on('use-vault', useVault);
+on('create', startSetup);
+on('hide', hideWords);
+on('register', checkAndRegister);
+on('deposit', doDeposit);
+on('claim', doClaim);
+on('load', loadKey);
+on('withdraw', doWithdraw);
+on('forget', forget);
+window.addEventListener('beforeunload', () => { key = null; draft = null; });
+window.QbApp = { C };

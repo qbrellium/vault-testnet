@@ -1,0 +1,12 @@
+import { build } from 'esbuild';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+const r = await build({ entryPoints: ['src/app.mjs'], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020', legalComments: 'none', loader: { '.json': 'json' } });
+const js = r.outputFiles[0].text;
+if (js.includes('</script')) throw new Error('bundle contains a closing script tag');
+fs.mkdirSync('dist', { recursive: true });
+const notice = fs.readFileSync('../licenses/page-notice.txt', 'utf8').trim();
+if (notice.includes('--')) throw new Error('notice cannot contain two hyphens in a row (HTML comment)');
+const html = fs.readFileSync('template.html', 'utf8').replace('<!--__NOTICE__-->', () => '<!--\n' + notice + '\n-->').replace('/*__APP__*/', () => js);
+fs.writeFileSync('dist/qbrellium-vault-deploy.html', html);
+console.log('dist/qbrellium-vault-deploy.html', html.length, 'bytes, sha256', createHash('sha256').update(html).digest('hex'));

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<!--__NOTICE__-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Qbrellium Vault (testnet)</title>
+<style>
+  :root { --bg:#17181A; --card:#202226; --line:#33363B; --ti:#C5C9CF; --dim:#8A8F96; --warn:#E8C27F; --bad:#E88B7F; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ti); font:16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 24px; margin: 8px 0 4px; } h2 { font-size: 18px; margin: 0 0 8px; }
+  p, li { color: var(--dim); } b { color: var(--ti); }
+  .banner { background:#3a2f16; color:var(--warn); border-radius:8px; padding:10px 14px; font-weight:600; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-top:16px; }
+  button { background:#2f4a72; color:#fff; border:0; border-radius:8px; padding:11px 16px; font-size:16px; cursor:pointer; margin:4px 0; width:100%; }
+  button.sec { background:#2c2f35; }
+  input[type=text], textarea { width:100%; background:#121315; color:var(--ti); border:1px solid var(--line); border-radius:8px; padding:10px; font:15px ui-monospace, Menlo, monospace; }
+  textarea { min-height: 110px; }
+  label { display:block; margin:8px 0; }
+  .lvl { border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; }
+  .words { display:grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap:6px; margin:10px 0; user-select: none; }
+  .w { background:#121315; border:1px solid var(--line); border-radius:6px; padding:6px 8px; font-family: ui-monospace, Menlo, monospace; }
+  .kv { display:grid; grid-template-columns: 140px 1fr; gap:4px 10px; word-break: break-all; }
+  pre#log { white-space: pre-wrap; background:#121315; border:1px solid var(--line); border-radius:8px; padding:10px; min-height:80px; max-height:260px; overflow:auto; font-size:13px; color:var(--dim); }
+  .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner">TESTNET ONLY (Base Sepolia). Not audited. No key recovery: lose your 24 words and the funds stay locked.</div>
+  <h1>Qbrellium Vault</h1>
+  <p>A withdrawal needs two keys: your normal wallet and an ML-DSA key you create here. This page makes no network requests of its own and stores no keys; everything goes through your wallet.</p>
+
+  <section>
+    <h2>1. Connect</h2>
+    <button id="connect">Connect wallet</button>
+    <div class="kv"><span>Account</span><span id="account">-</span></div>
+  </section>
+
+  <section id="s-vault" hidden>
+    <h2>2. Vault contract</h2>
+    <p>Paste the vault address you were given for this test.</p>
+    <input type="text" id="vault" placeholder="0x…" autocomplete="off" spellcheck="false">
+    <button id="use-vault" class="sec">Use this vault</button>
+  </section>
+
+  <section id="s-status" hidden>
+    <h2>Your vault</h2>
+    <div class="kv">
+      <span>ML-DSA level</span><span id="st-level">-</span>
+      <span>In the vault</span><span id="st-vault">-</span>
+      <span>In your wallet</span><span id="st-wallet">-</span>
+    </div>
+    <div id="p-faucet" hidden>
+      <p>This test token has an open faucet: <span id="f-amount">100</span> per address per day. It has no value.</p>
+      <button id="claim" class="sec">Get test tokens</button>
+    </div>
+  </section>
+
+  <section id="s-setup" hidden>
+    <h2>3. Set up your ML-DSA key</h2>
+    <p><b>Both the level and the key are permanent.</b> There is no key change and no recovery.</p>
+    <label class="lvl"><input type="radio" name="level" value="65"> <b>ML-DSA-65</b> (NIST level 3). Smaller transactions, about 1.5M gas per withdrawal in our testnet measurement.</label>
+    <label class="lvl"><input type="radio" name="level" value="87"> <b>ML-DSA-87</b> (NIST level 5). Larger transactions, about 2.4M gas per withdrawal. You must pay the gas yourself: a wallet's sponsored "gas paid by" option failed for this size in our tests.</label>
+    <label><input type="checkbox" id="permanent"> I understand the level and the key cannot be changed later.</label>
+    <button id="create">Create my 24-word recovery phrase</button>
+
+    <div id="p-words" hidden>
+      <p><b>Write these 24 words on paper, in order.</b> Do not screenshot them, do not type them into any other site or chat. Anyone with these words and your wallet can withdraw your funds. Nobody from Qbrellium will ever ask for them.</p>
+      <div class="words" id="words"></div>
+      <label><input type="checkbox" id="wrote"> I wrote all 24 words on paper.</label>
+      <button id="hide">Hide the words and check my paper</button>
+    </div>
+
+    <div id="p-check" hidden>
+      <p>Type all 24 words from your paper. The vault only registers your key if they match, so a mistake in your backup is caught now, before any deposit.</p>
+      <textarea id="retype" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="word1 word2 … word24"></textarea>
+      <button id="register">Check the words and register my key</button>
+    </div>
+  </section>
+
+  <section id="s-deposit" hidden>
+    <h2>4. Deposit</h2>
+    <p>The page asks your wallet to approve exactly this amount, then deposits it. Deposits need no ML-DSA signature.</p>
+    <input type="text" id="d-amount" placeholder="Amount" inputmode="decimal">
+    <label><input type="checkbox" id="d-have"> I still have the 24 words for this vault. Without them this deposit can never be withdrawn.</label>
+    <button id="deposit">Deposit</button>
+  </section>
+
+  <section id="s-withdraw" hidden>
+    <h2>5. Withdraw</h2>
+    <div id="w-load">
+      <p>Type your 24 words to load your ML-DSA key into this page. The level is read from the vault.</p>
+      <textarea id="w-phrase" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="word1 word2 … word24"></textarea>
+      <button id="load" class="sec">Load my key</button>
+    </div>
+    <div id="w-ready" hidden>
+      <label>Send to<input type="text" id="w-to" autocomplete="off" spellcheck="false"></label>
+      <label>Amount<input type="text" id="w-amount" inputmode="decimal"></label>
+      <button id="withdraw">Sign and withdraw</button>
+      <p>The ML-DSA signature covers the recipient, the amount and a deadline 5 minutes away. After that it is useless. Once withdrawn, the tokens are protected only by the recipient wallet's own key.</p>
+    </div>
+    <button id="forget" class="sec">Remove my key from this page</button>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+  <p>Limits: the verifiers are ZKNox code that its authors label experimental and unaudited. This vault is a testnet build and will not go to mainnet before an outside audit.</p>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<!--__NOTICE__-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Qbrellium Vault deploy (testnet)</title>
+<style>
+  :root { --bg:#17181A; --card:#202226; --line:#33363B; --ti:#C5C9CF; --dim:#8A8F96; --warn:#E8C27F; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ti); font:16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 24px; margin: 8px 0 4px; } h2 { font-size: 18px; margin: 0 0 8px; }
+  p, li { color: var(--dim); } b { color: var(--ti); }
+  .banner { background:#3a2f16; color:var(--warn); border-radius:8px; padding:10px 14px; font-weight:600; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-top:16px; }
+  button { background:#2f4a72; color:#fff; border:0; border-radius:8px; padding:11px 16px; font-size:16px; cursor:pointer; margin:4px 0; width:100%; }
+  button:disabled { opacity:.45; cursor:default; }
+  input[type=text], textarea { width:100%; background:#121315; color:var(--ti); border:1px solid var(--line); border-radius:8px; padding:10px; font:14px ui-monospace, Menlo, monospace; }
+  textarea { min-height: 220px; }
+  .kv { display:grid; grid-template-columns: 170px 1fr; gap:4px 10px; word-break: break-all; font-family: ui-monospace, Menlo, monospace; font-size:14px; }
+  pre#log { white-space: pre-wrap; background:#121315; border:1px solid var(--line); border-radius:8px; padding:10px; min-height:80px; max-height:260px; overflow:auto; font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner">TESTNET ONLY (Base Sepolia). Not audited. Use a test account that holds no real funds.</div>
+  <h1>Deploy the Qbrellium Vault</h1>
+  <p>Deploys, through your wallet: the Keccak helper, the ML-DSA-65 and ML-DSA-87 verifiers (ZKNox code, experimental, not audited),
+  a test token with no value and an open faucet (VTEST, 100 per address per day), and the two-key vault <b>QbVaultV1</b>. All bytecode was compiled with solc 0.8.30, the same build as our tests.
+  This page makes no network requests of its own.</p>
+  <ul>
+    <li>Helper and verifiers use a fixed CREATE2 salt, so their addresses depend only on their code. If they already exist, they are reused.</li>
+    <li>Pay the gas yourself in ETH when your wallet offers a choice. The whole run costs a small amount of test ETH.</li>
+    <li>Deposit cap: 100,000 tokens during the first 60 days. The vault has no owner and nothing in it can be changed after deployment.</li>
+  </ul>
+
+  <section>
+    <h2>1. Connect</h2>
+    <button id="connect">Connect wallet</button>
+    <div class="kv"><span>Account</span><span id="account">-</span></div>
+  </section>
+
+  <section>
+    <h2>2. Deploy</h2>
+    <p>Leave empty to deploy a new VTEST faucet token, or paste an existing token address.</p>
+    <input type="text" id="token" placeholder="optional token address" autocomplete="off" spellcheck="false">
+    <button id="deploy" disabled>Deploy (up to 5 transactions)</button>
+    <div class="kv">
+      <span>Keccak helper</span><span id="a-helper">-</span>
+      <span>ML-DSA-65 verifier</span><span id="a-v65">-</span>
+      <span>ML-DSA-87 verifier</span><span id="a-v87">-</span>
+      <span>Token</span><span id="a-token">-</span>
+      <span>Vault</span><span id="a-vault">-</span>
+    </div>
+    <div id="done" hidden>
+      <p><b>Vault address:</b> <span id="vault-addr" class="kv"></span></p>
+      <p>Paste this address into the Vault page to try it.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Deployment record</h2>
+    <p>Addresses, transactions and code hashes. Copy it and send it back so the deployment can be checked on-chain.</p>
+    <textarea id="record" readonly></textarea>
+    <button id="copy">Copy record</button>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>
