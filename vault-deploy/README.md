@@ -20,4 +20,4 @@ Repeat: `ln -s ../vault-app/node_modules node_modules` (after `npm install` in `
 `node extract.mjs <checkout>`, `node build.mjs` (twice gives the same sha256),
 `python3 test/e2e.test.py` on `anvil --hardfork osaka --chain-id 84532 --port 8570` (15 checks: 5 transactions on the
 first run, 2 on the second with helper and verifiers reused). Then the Vault page end-to-end against the deployed
-vault: 38 of 38.
+vault: 40 of 40.

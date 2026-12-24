@@ -50,6 +50,9 @@ async function connect() {
   } catch (e) { say('Connect failed: ' + errText(e)); return false; }
   $('account').textContent = account;
   show('s-vault');
+  // a link may carry the vault address after '#'. It only fills the box; the user still presses the button
+  const fromLink = location.hash.slice(1);
+  if (C.isAddress(fromLink) && !$('vault').value) $('vault').value = fromLink;
   try { const v = localStorage.getItem('qb-vault-v1'); if (v && !$('vault').value) $('vault').value = v; } catch {}
   say('Connected: ' + account);
   return true;
