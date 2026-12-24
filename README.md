@@ -26,7 +26,7 @@ The pages are served at https://qbrellium.github.io/vault-testnet/
 
 **Public test vault (Base Sepolia testnet only):** `0x7999f9ae9ffdaeed174342a57a232df2dc23a402`
 
-This address means nothing on any other network. This project has no token.
+This address means nothing on any other network. There is no QBRM token.
 
 1. Add the Base Sepolia network to your wallet. On a phone, open the site in the browser inside your wallet app.
 2. Open "Try the public test vault". The address is filled in for you; press "Use this vault".
@@ -85,5 +85,5 @@ this page never asks for it.
 
 ## About the project
 
-Qbrellium is a project planned for Base. It has not issued any token and there is no token contract address.
-Anything sold under our name today is not from us.
+Qbrellium (QBRM) is a token project planned for Base. No token has been issued and there is no contract address.
+Anything claiming to be QBRM today is not from us.
