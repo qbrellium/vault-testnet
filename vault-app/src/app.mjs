@@ -42,7 +42,7 @@ async function ensureChain() {
 async function connect() {
   say('Looking for a wallet…');
   eth = await findWallet();
-  if (!eth) { say('No wallet found. Open this page in a browser with a wallet extension.'); return false; }
+  if (!eth) { say('No wallet found. On a computer, open this page in a browser with a wallet extension. On a phone, open it in the browser inside your wallet app.'); return false; }
   try {
     const accs = await rpc('eth_requestAccounts');
     account = accs[0];
@@ -177,6 +177,8 @@ async function doDeposit() {
   try {
     const amount = C.parseAmount($('d-amount').value, decimals);
     if (!$('d-have').checked) throw new Error('confirm that you still have your 24 words; without them a deposit can never be withdrawn');
+    const inWallet = await callU(tokenAddr, C.calldata.addr('balanceOf', account));
+    if (amount > inWallet) throw new Error(`you have ${C.formatAmount(inWallet, decimals)} in your wallet, so you cannot deposit ${C.formatAmount(amount, decimals)}`);
     const allowance = await callU(tokenAddr, C.calldata.addr2('allowance', account, vault));
     if (allowance < amount) await sendTx('Approve exactly this amount', tokenAddr, C.calldata.approve(vault, amount));
     await sendTx('Deposit', vault, C.calldata.deposit(amount));
@@ -209,6 +211,9 @@ async function doWithdraw() {
     if (!C.isAddress(to)) throw new Error('invalid recipient address');
     if ([vault, tokenAddr].some((a) => a.toLowerCase() === to.toLowerCase())) throw new Error('the recipient cannot be the vault or the token contract');
     const amount = C.parseAmount($('w-amount').value, decimals);
+    // say plainly why a withdrawal cannot work, before the wallet reports an opaque simulation error
+    const inVault = await callU(vault, C.calldata.addr('balanceOf', account));
+    if (amount > inVault) throw new Error(`you have ${C.formatAmount(inVault, decimals)} in the vault, so you cannot withdraw ${C.formatAmount(amount, decimals)}. Deposit first`);
     const nonce = await callU(vault, C.calldata.addr('nonces', account));
     const block = await rpc('eth_getBlockByNumber', ['latest', false]);
     const now = BigInt(block.timestamp);

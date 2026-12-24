@@ -1,6 +1,6 @@
 # Qbrellium Vault page (v1, testnet only)
 
-One self-contained HTML file: `dist/qbrellium-vault.html` (80,719 bytes). It talks to `QbVaultV1`
+One self-contained HTML file: `dist/qbrellium-vault.html` (81,087 bytes). It talks to `QbVaultV1`
 through the user's wallet only. Content-Security-Policy blocks every network request of its own; keys and
 phrases live only in page memory and are never stored. NOT AUDITED.
 
@@ -25,12 +25,12 @@ ZKNOX_DIR=<ZKNox checkout> npm test   # 13 core tests (key bytes equal the ZKNox
 npm run build                         # two builds give the same sha256
 # browser end-to-end: anvil --hardfork osaka --chain-id 84532 --port 8570, then
 #   python3 ../vault-deploy/test/e2e.test.py     (deploys everything, prints the vault address)
-#   python3 test/e2e.test.py <vault address>     (34 checks, both levels)
+#   python3 test/e2e.test.py <vault address>     (38 checks, both levels)
 ```
 
-Results 22 Dec 2026, local only: 13/13 core, 3/3 contract interop, 34/34 browser. Transaction data measured
+Results 22 Dec 2026, local only: 13/13 core, 3/3 contract interop, 38/38 browser. Transaction data measured
 in the browser test: register 41,604 B (65) / 72,484 B (87); withdraw 41,668 B (65) / 72,548 B (87).
-sha256 `dist/qbrellium-vault.html`: 7883bc77f6d3b997e784d42b40c81cc0d18ed5d57e0eea436234431cee59de93
+sha256 `dist/qbrellium-vault.html`: 251b2e0dcda3bc189d7c57725f5405160506a5df9979780261b488ade5082693
 
 Tested so far with one wallet only (MetaMask extension, desktop Chrome). Mobile wallets are not confirmed.
 

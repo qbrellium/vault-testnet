@@ -47,7 +47,7 @@ in a desktop browser.
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
 | Page logic | 13 of 13 |
-| Vault page in a headless browser, both levels | 34 of 34 |
+| Vault page in a headless browser, both levels | 38 of 38 |
 | Deploy page in a headless browser | 15 of 15 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 259 of 259 |
 | Vault and verifiers on Base Sepolia, both levels, by hand | register, deposit, withdraw done |
@@ -67,7 +67,7 @@ Gas numbers are in `contracts/README.md`.
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `7883bc77f6d3b997e784d42b40c81cc0d18ed5d57e0eea436234431cee59de93`
+- `docs/vault.html` sha256 `251b2e0dcda3bc189d7c57725f5405160506a5df9979780261b488ade5082693`
 - `docs/deploy.html` sha256 `f9615cddcb8ecdd5a48f64b15474ab84a368a8dfc0e01b18f403334e95b449af`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:

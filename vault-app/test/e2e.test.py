@@ -77,6 +77,13 @@ def run_user(b, acct, level, amount_in, amount_out):
     page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)
     check(f"[{level}] registered on-chain at the chosen level", page.text_content("#st-level") == f"ML-DSA-{level}" and cast_call("levelOf(address)(uint8)", acct) == str(level))
     # deposit
+    # with the key still loaded after registering: a withdrawal before any deposit is refused with a plain reason
+    page.fill("#w-amount", "1"); page.fill("#w-to", acct); page.click("#withdraw"); wait_log(page, "you have 0 in the vault")
+    check(f"[{level}] withdraw before deposit is refused with a plain reason, nothing sent", page.evaluate("window.__sent.length") == sent0 + 1)
+    page.fill("#w-amount", "")
+    page.check("#d-have"); page.fill("#d-amount", "1000000"); page.click("#deposit"); wait_log(page, "so you cannot deposit")
+    check(f"[{level}] deposit above the wallet balance is refused, nothing sent", page.evaluate("window.__sent.length") == sent0 + 1)
+    page.uncheck("#d-have")
     page.fill("#d-amount", amount_in); page.click("#deposit"); wait_log(page, "confirm that you still have your 24 words")
     check(f"[{level}] deposit refused until the 24-words box is ticked", page.evaluate("window.__sent.length") == sent0 + 1)
     page.check("#d-have"); page.click("#deposit"); wait_log(page, "Deposit: done")
