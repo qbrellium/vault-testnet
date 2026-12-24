@@ -85,5 +85,5 @@ this page never asks for it.
 
 ## About the project
 
-Qbrellium (QBRM) is a token project planned for Base. No token has been issued and there is no contract address.
+Qbrellium (QBRM) is a token project planned for Base. No token has been issued and there is no token contract address.
 Anything claiming to be QBRM today is not from us.
