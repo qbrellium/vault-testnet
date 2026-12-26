@@ -2,8 +2,9 @@
 // Matches src/QbVaultV1.sol. Testnet only. Not audited.
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
-import { generateMnemonic, mnemonicToEntropy, validateMnemonic } from '@scure/bip39';
-import { wordlist } from '@scure/bip39/wordlists/english.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
+import { base32crockford } from '@scure/base';
 import { publicKeyToBlob65 } from './vendor/mldsa65.js';
 import { publicKeyToBlob87 } from './vendor/mldsa87.js';
 
@@ -47,22 +48,38 @@ export function addressWord(a) {
 }
 const padded = (b) => concat([b, new Uint8Array((32 - (b.length % 32)) % 32)]);
 
-// ---------- 24-word recovery phrase ----------
-/** A new 24-word phrase (256 bits of entropy from the device's cryptographic RNG). */
-export function newPhrase() { return generateMnemonic(wordlist, 256); }
+// ---------- backup code ----------
+// The ML-DSA seed is 32 random bytes. Its paper backup is those bytes plus 3 check bytes in Crockford
+// base32: 56 characters, shown as 14 groups of 4. No word list is involved.
+const CODE_TAG = utf8('qbrellium-vault-backup-code-v1');
+export const CODE_GROUPS = 14;
+export const CODE_CHARS = 56;
+const codeCheck = (seed) => sha256(concat([CODE_TAG, seed])).slice(0, 3);
 
-export function normalizePhrase(text) { return String(text).trim().toLowerCase().split(/\s+/).filter(Boolean).join(' '); }
+/** 32 bytes from the device's cryptographic random generator. */
+export function newSeed() { return randomBytes(32); }
 
-/** The 32-byte ML-DSA seed is the phrase's 256-bit entropy. Only 24-word phrases are accepted. */
-export function seedFromPhrase(text) {
-  const p = normalizePhrase(text);
-  const n = p ? p.split(' ').length : 0;
-  if (n !== 24) throw new Error(`the phrase must have 24 words, it has ${n}`);
-  const bad = p.split(' ').filter((w) => !wordlist.includes(w));
-  if (bad.length) throw new Error(`not in the word list: ${bad.join(', ')}`);
-  if (!validateMnemonic(p, wordlist)) throw new Error('checksum does not match: a word is wrong or out of order');
-  const seed = mnemonicToEntropy(p, wordlist);
-  if (seed.length !== 32) throw new Error('unexpected seed length');
+export function codeFromSeed(seed) {
+  if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new Error('the seed must be 32 bytes');
+  const s = base32crockford.encode(concat([seed, codeCheck(seed)]));
+  if (s.length !== CODE_CHARS) throw new Error('unexpected code length');
+  return s.match(/.{4}/g).join(' ');
+}
+
+/** Upper case, no spaces or hyphens; O reads as zero, I and L as one (none of the three is ever in a code). */
+export function normalizeCode(text) {
+  return String(text).toUpperCase().replace(/[\s-]+/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+}
+export function codeGroups(text) { return normalizeCode(text).match(/.{1,4}/g) ?? []; }
+
+export function seedFromCode(text) {
+  const s = normalizeCode(text);
+  const bad = [...new Set(s.replace(/[0-9A-HJKMNP-TV-Z]/g, ''))];
+  if (bad.length) throw new Error(`these characters are never in a code: ${bad.join(' ')}`);
+  if (s.length !== CODE_CHARS) throw new Error(`the code has 14 groups of 4 characters (56), you typed ${s.length}`);
+  const raw = base32crockford.decode(s);
+  const seed = raw.slice(0, 32);
+  if (toHex(raw.slice(32)) !== toHex(codeCheck(seed))) throw new Error('the check characters do not match: at least one character is wrong');
   return seed;
 }
 

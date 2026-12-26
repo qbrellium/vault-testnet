@@ -13,8 +13,8 @@ against the license file and the SPDX header of each file that is compiled or bu
 | OpenZeppelin Contracts | 5.4.0 | Copyright (c) 2016-2025 Zeppelin Group Ltd | Vault and test-token bytecode |
 | @noble/post-quantum | 0.8.0 | Copyright (c) 2024 Paul Miller (https://paulmillr.com) | Pages (ML-DSA keygen and signing) |
 | @noble/hashes | 2.0.1 | Copyright (c) 2022 Paul Miller (https://paulmillr.com) | Pages |
-| @scure/bip39 | 2.0.1 | Copyright (c) 2022 Patricio Palladino, Paul Miller (paulmillr.com) | Pages (24-word backup) |
-| @scure/base | 2.0.0 | Copyright (c) 2022 Paul Miller (https://paulmillr.com) | Pages |
+| @scure/bip39 | 2.0.1 | Copyright (c) 2022 Patricio Palladino, Paul Miller (paulmillr.com) | `vault-app/tools/words-to-code.mjs` and tests only; not in the pages |
+| @scure/base | 2.0.0 | Copyright (c) 2022 Paul Miller (https://paulmillr.com) | Pages (backup code encoding) |
 | forge-std (tests only) | commit `8ba9031f` | Copyright Contributors to Forge Standard Library (MIT OR Apache-2.0) | Not shipped in bytecode or pages |
 
 ## Changes we made to third-party files

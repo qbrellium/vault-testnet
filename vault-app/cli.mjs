@@ -1,10 +1,10 @@
 // For the contract interop test (forge FFI). Never used by the page.
-// node cli.mjs register <level> "<24 words>" <chainId> <vault> <account>
-// node cli.mjs withdraw <level> "<24 words>" <chainId> <vault> <account> <to> <amount> <nonce> <deadline>
+// node cli.mjs register <level> "<backup code>" <chainId> <vault> <account>
+// node cli.mjs withdraw <level> "<backup code>" <chainId> <vault> <account> <to> <amount> <nonce> <deadline>
 // prints abi.encode(bytes pk, bytes sig) as hex
-import { seedFromPhrase, keyFromSeed, sign, registerMessage, withdrawMessage, word, concat, toHex } from './src/core.mjs';
-const [action, level, phrase, chainId, vault, account, to, amount, nonce, deadline] = process.argv.slice(2);
-const key = keyFromSeed(level, seedFromPhrase(phrase));
+import { seedFromCode, keyFromSeed, sign, registerMessage, withdrawMessage, word, concat, toHex } from './src/core.mjs';
+const [action, level, code, chainId, vault, account, to, amount, nonce, deadline] = process.argv.slice(2);
+const key = keyFromSeed(level, seedFromCode(code));
 const msg = action === 'register'
   ? registerMessage({ chainId, vault, account, level: Number(level), pkHash: key.pkHash })
   : withdrawMessage({ chainId, vault, account, to, amount, nonce, deadline });

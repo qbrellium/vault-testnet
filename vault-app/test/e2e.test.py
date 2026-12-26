@@ -58,21 +58,22 @@ def run_user(b, acct, level, amount_in, amount_out):
     check(f"[{level}] second claim the same day sends nothing", page.evaluate("window.__sent.length") == n_claim)
     # refuses to create without confirming permanence
     page.check(f"input[name=level][value='{level}']"); page.click("#create")
-    check(f"[{level}] refuses to start without the permanence checkbox", "confirm that the level" in log(page) and not page.is_visible("#p-words"))
+    check(f"[{level}] refuses to start without the permanence checkbox", "confirm that the level" in log(page) and not page.is_visible("#p-code"))
     page.check("#permanent"); page.click("#create")
-    words = [w.split(". ", 1)[1] for w in page.eval_on_selector_all("#words .w", "els => els.map(e => e.textContent)")]
-    check(f"[{level}] 24 words shown", len(words) == 24)
+    groups = [w.split(". ", 1)[1] for w in page.eval_on_selector_all("#code .w", "els => els.map(e => e.textContent)")]
+    check(f"[{level}] 14 groups of 4 characters shown", len(groups) == 14 and all(re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{4}", g) for g in groups), groups if len(groups) != 14 else "")
     page.click("#hide")
-    check(f"[{level}] words stay until the paper checkbox is ticked", page.is_visible("#p-words"))
+    check(f"[{level}] code stays until the paper checkbox is ticked", page.is_visible("#p-code"))
     page.check("#wrote"); page.click("#hide")
-    check(f"[{level}] words removed from the page after hiding", page.eval_on_selector_all("#words .w", "e => e.length") == 0 and " ".join(words[:3]) not in page.evaluate("document.body.innerText"))
+    check(f"[{level}] code removed from the page after hiding", page.eval_on_selector_all("#code .w", "e => e.length") == 0 and " ".join(groups[:3]) not in page.evaluate("document.body.innerText") and groups[0] + groups[1] not in page.content())
     sent0 = page.evaluate("window.__sent.length")
-    bad = list(words); bad[7] = "zoo" if bad[7] != "zoo" else "zone"
-    page.fill("#retype", " ".join(bad)); page.click("#register"); wait_log(page, "Phrase check failed")
-    page.fill("#retype", " ".join(words[:23])); page.click("#register"); wait_log(page, "it has 23")
-    other = list(words); other[0], other[1] = other[1], other[0]
-    check(f"[{level}] a wrong backup sends nothing", page.evaluate("window.__sent.length") == sent0)
-    page.fill("#retype", "  ".join(words).upper()); page.click("#register")
+    bad = list(groups); bad[7] = ("0" if bad[7][0] != "0" else "1") + bad[7][1:]
+    page.fill("#retype", " ".join(bad)); page.click("#register"); wait_log(page, "group 8 does not match")
+    two = list(bad); two[11] = two[11][:3] + ("Z" if two[11][3] != "Z" else "Y")
+    page.fill("#retype", " ".join(two)); page.click("#register"); wait_log(page, "group 8, 12 do not match")
+    page.fill("#retype", " ".join(groups[:13])); page.click("#register"); wait_log(page, "you typed 52")
+    check(f"[{level}] a wrong backup names the wrong groups and sends nothing", page.evaluate("window.__sent.length") == sent0)
+    page.fill("#retype", "-".join(groups).lower().replace("0", "o")); page.click("#register")
     wait_log(page, f"Register ML-DSA-{level}: done", 300000)
     page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)
     check(f"[{level}] registered on-chain at the chosen level", page.text_content("#st-level") == f"ML-DSA-{level}" and cast_call("levelOf(address)(uint8)", acct) == str(level))
@@ -84,19 +85,22 @@ def run_user(b, acct, level, amount_in, amount_out):
     page.check("#d-have"); page.fill("#d-amount", "1000000"); page.click("#deposit"); wait_log(page, "so you cannot deposit")
     check(f"[{level}] deposit above the wallet balance is refused, nothing sent", page.evaluate("window.__sent.length") == sent0 + 1)
     page.uncheck("#d-have")
-    page.fill("#d-amount", amount_in); page.click("#deposit"); wait_log(page, "confirm that you still have your 24 words")
-    check(f"[{level}] deposit refused until the 24-words box is ticked", page.evaluate("window.__sent.length") == sent0 + 1)
+    page.fill("#d-amount", amount_in); page.click("#deposit"); wait_log(page, "confirm that you still have your backup code")
+    check(f"[{level}] deposit refused until the backup-code box is ticked", page.evaluate("window.__sent.length") == sent0 + 1)
     page.check("#d-have"); page.click("#deposit"); wait_log(page, "Deposit: done")
     try: page.wait_for_function("(v) => document.getElementById('st-vault').textContent === v", arg=amount_in, timeout=60000)
     except Exception: pass
     check(f"[{level}] deposit shows in the vault", page.text_content("#st-vault") == amount_in, page.text_content("#st-vault"))
     sends = page.evaluate("window.__sent.length")
-    # forget the key, then load it back from the words; first try a different phrase
+    # forget the key, then load it back from the code; first try a mistyped code and a different code
     page.click("#forget")
-    other_phrase = page.evaluate("window.QbApp.C.newPhrase()")
-    page.fill("#w-phrase", other_phrase); page.click("#load"); wait_log(page, "not the key registered")
-    check(f"[{level}] a different phrase is refused before signing", not page.is_visible("#w-ready"))
-    page.fill("#w-phrase", " ".join(words)); page.click("#load"); wait_log(page, "Key loaded")
+    typo = list(groups); typo[3] = typo[3][:2] + ("7" if typo[3][2] != "7" else "8") + typo[3][3]
+    page.fill("#w-code", " ".join(typo)); page.click("#load"); wait_log(page, "check characters do not match")
+    check(f"[{level}] a mistyped code is caught by its check characters", not page.is_visible("#w-ready"))
+    other_code = page.evaluate("window.QbApp.C.codeFromSeed(window.QbApp.C.newSeed())")
+    page.fill("#w-code", other_code); page.click("#load"); wait_log(page, "not the key registered")
+    check(f"[{level}] a different code is refused before signing", not page.is_visible("#w-ready"))
+    page.fill("#w-code", " ".join(groups)); page.click("#load"); wait_log(page, "Key loaded")
     n_before = page.evaluate("window.__sent.length")
     page.fill("#w-amount", amount_out); page.fill("#w-to", VAULT); page.click("#withdraw"); wait_log(page, "cannot be the vault")
     check(f"[{level}] withdrawing into the vault itself is refused before signing", page.evaluate("window.__sent.length") == n_before)
@@ -113,6 +117,8 @@ def run_user(b, acct, level, amount_in, amount_out):
     check(f"[{level}] page made no requests other than the mock wallet's", not external, external)
     ctx.close()
 
+html = PAGE.read_text()
+check("page carries no word list and no word-backup input", "abandon" not in html and "ability" not in html and "w-phrase" not in html and "24 words" not in html and "24-word" not in html)
 with sync_playwright() as p:
     b = p.chromium.launch()
     run_user(b, A, 65, "100", "40")

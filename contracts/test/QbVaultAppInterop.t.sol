@@ -17,14 +17,12 @@ contract MockTokenApp is ERC20 {
 }
 
 /// The Vault page's own code (vault-app/src/core.mjs, through cli.mjs) against QbVaultV1:
-/// a 24-word phrase, both levels, register then withdraw.
+/// a backup code, both levels, register then withdraw. The two codes below are test values, not secrets.
 contract QbVaultAppInteropTest is Test {
     MockTokenApp token;
     QbVaultV1 vault;
-    string constant PHRASE_A =
-        "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title";
-    string constant PHRASE_B =
-        "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless";
+    string constant CODE_A = "FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZP 3EX8";
+    string constant CODE_B = "G208 1040 G208 1040 G208 1040 G208 1040 G208 1040 G208 1040 G20C R19E";
 
     function setUp() public {
         vm.warp(1_800_000_000);
@@ -39,7 +37,7 @@ contract QbVaultAppInteropTest is Test {
         );
     }
 
-    function _cli(string memory action, uint8 level, string memory phrase, address who, address to, uint256 amount, uint256 deadline)
+    function _cli(string memory action, uint8 level, string memory code, address who, address to, uint256 amount, uint256 deadline)
         internal
         returns (bytes memory pk, bytes memory sig)
     {
@@ -48,7 +46,7 @@ contract QbVaultAppInteropTest is Test {
         c[1] = vm.envOr("QB_VAULT_APP_CLI", string("../vault-app/cli.mjs"));
         c[2] = action;
         c[3] = vm.toString(uint256(level));
-        c[4] = phrase;
+        c[4] = code;
         c[5] = vm.toString(block.chainid);
         c[6] = vm.toString(address(vault));
         c[7] = vm.toString(who);
@@ -59,9 +57,9 @@ contract QbVaultAppInteropTest is Test {
         (pk, sig) = abi.decode(vm.ffi(c), (bytes, bytes));
     }
 
-    function _flow(address who, uint8 level, string memory phrase) internal {
+    function _flow(address who, uint8 level, string memory code) internal {
         token.transfer(who, 1_000e18);
-        (bytes memory pk, bytes memory rsig) = _cli("register", level, phrase, who, who, 0, 0);
+        (bytes memory pk, bytes memory rsig) = _cli("register", level, code, who, who, 0, 0);
         vm.prank(who);
         vault.register(level, pk, rsig);
         assertEq(vault.levelOf(who), level);
@@ -70,7 +68,7 @@ contract QbVaultAppInteropTest is Test {
         vault.deposit(400e18);
         vm.stopPrank();
         uint256 dl = block.timestamp + 300;
-        (, bytes memory wsig) = _cli("withdraw", level, phrase, who, who, 150e18, dl);
+        (, bytes memory wsig) = _cli("withdraw", level, code, who, who, 150e18, dl);
         vm.prank(who);
         vault.withdraw(who, 150e18, dl, pk, wsig);
         assertEq(vault.balanceOf(who), 250e18);
@@ -78,16 +76,16 @@ contract QbVaultAppInteropTest is Test {
     }
 
     function test_PageLevel65() public {
-        _flow(address(0xA65), 65, PHRASE_A);
+        _flow(address(0xA65), 65, CODE_A);
     }
 
     function test_PageLevel87() public {
-        _flow(address(0xB87), 87, PHRASE_B);
+        _flow(address(0xB87), 87, CODE_B);
     }
 
-    function test_SamePhraseDifferentLevelIsADifferentKey() public {
-        (bytes memory pk65,) = _cli("register", 65, PHRASE_A, address(1), address(1), 0, 0);
-        (bytes memory pk87,) = _cli("register", 87, PHRASE_A, address(1), address(1), 0, 0);
+    function test_SameCodeDifferentLevelIsADifferentKey() public {
+        (bytes memory pk65,) = _cli("register", 65, CODE_A, address(1), address(1), 0, 0);
+        (bytes memory pk87,) = _cli("register", 87, CODE_A, address(1), address(1), 0, 0);
         assertTrue(keccak256(pk65) != keccak256(pk87));
     }
 }

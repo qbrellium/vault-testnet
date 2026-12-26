@@ -1,43 +1,79 @@
 // node test/core.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import * as C from '../src/core.mjs';
+import { seedFromWords } from '../tools/legacy-words.mjs';
 
 // ZKNOX_DIR: a checkout of ZKNoxHQ/ETHDILITHIUM with contracts/js/qb-sign65.mjs and qb-sign87.mjs copied into its js/ folder
 const ED = (process.env.ZKNOX_DIR || '../../ETHDILITHIUM') + '/js';
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('PASS  ' + name); };
 
-const PHRASE = 'abandon '.repeat(23) + 'art'; // standard 24-word test vector: entropy = 32 zero bytes
+const ZERO = new Uint8Array(32);
+const ZERO_CODE = '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0006 TTJY';
+const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-t('new phrase has 24 words and round-trips to a 32-byte seed', () => {
-  const p = C.newPhrase();
-  assert.equal(p.split(' ').length, 24);
-  assert.equal(C.seedFromPhrase(p).length, 32);
-  assert.notEqual(C.newPhrase(), p);
+t('new seed is 32 bytes; its code has 14 groups of 4 and round-trips', () => {
+  const s = C.newSeed();
+  assert.equal(s.length, 32);
+  const code = C.codeFromSeed(s);
+  assert.match(code, /^([0-9A-HJKMNP-TV-Z]{4} ){13}[0-9A-HJKMNP-TV-Z]{4}$/);
+  assert.equal(C.codeGroups(code).length, C.CODE_GROUPS);
+  assert.deepEqual(C.seedFromCode(code), s);
+  assert.notDeepEqual(C.newSeed(), s);
 });
-t('BIP-39 test vector: 24 x abandon..art gives 32 zero bytes', () => {
-  assert.deepEqual(C.seedFromPhrase(PHRASE), new Uint8Array(32));
-  assert.deepEqual(C.seedFromPhrase('  ' + PHRASE.toUpperCase().replace(/ /g, '   ') + '\n'), new Uint8Array(32));
+t('fixed vectors: 32 zero bytes and 32 bytes of 0x7f', () => {
+  assert.equal(C.codeFromSeed(ZERO), ZERO_CODE);
+  assert.deepEqual(C.seedFromCode(ZERO_CODE), ZERO);
+  assert.equal(C.codeFromSeed(new Uint8Array(32).fill(0x7f)), 'FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZP 3EX8');
 });
-t('12-word phrase refused', () => {
-  assert.throws(() => C.seedFromPhrase('abandon '.repeat(11) + 'about'), /24 words/);
+t('lower case, hyphens, line breaks, O for zero and I or L for one are accepted', () => {
+  assert.deepEqual(C.seedFromCode('\n oooo-OOOO-0000 0000\n0000 0000 0000 0000 0000 0000 0000 0000 0006-ttjy  '), ZERO);
+  const s = C.newSeed(), code = C.codeFromSeed(s);
+  assert.deepEqual(C.seedFromCode(code.replace(/1/g, 'l').replace(/0/g, 'o').toLowerCase()), s);
+  assert.deepEqual(C.seedFromCode(code.replace(/1/g, 'I').replace(/ /g, '')), s);
 });
-t('unknown word refused, naming it', () => {
-  assert.throws(() => C.seedFromPhrase('abandon '.repeat(23) + 'qbrellium'), /qbrellium/);
+t('wrong length refused, saying how many characters were typed', () => {
+  assert.throws(() => C.seedFromCode(ZERO_CODE.slice(0, -5)), /you typed 52/);
+  assert.throws(() => C.seedFromCode(ZERO_CODE + ' 0000'), /you typed 60/);
+  assert.throws(() => C.seedFromCode(''), /you typed 0/);
 });
-t('one wrong word and swapped words fail the checksum', () => {
-  const w = C.newPhrase().split(' ');
-  const typo = [...w]; typo[5] = typo[5] === 'zoo' ? 'zone' : 'zoo';
-  const sw = [...w]; [sw[2], sw[20]] = [sw[20], sw[2]];
-  let failures = 0;
-  for (const p of [typo, sw]) { try { C.seedFromPhrase(p.join(' ')); } catch { failures++; } }
-  assert.ok(failures >= 1); // a random swap passes the 8-bit checksum about 1 time in 256
-  assert.throws(() => C.seedFromPhrase(PHRASE.replace(/art$/, 'zoo')), /checksum/);
+t('characters that are never in a code are refused, naming them', () => {
+  assert.throws(() => C.seedFromCode(ZERO_CODE.replace('TTJY', 'TTUY')), /never in a code: U/);
+  assert.throws(() => C.seedFromCode(ZERO_CODE.replace('TTJY', 'TT!Y')), /never in a code: !/);
+});
+t('every single-character change and every swap of two neighbouring groups fails the check', () => {
+  const code = C.normalizeCode(C.codeFromSeed(C.newSeed()));
+  let passed = 0, tried = 0;
+  for (let i = 0; i < code.length; i++) for (const ch of ALPHABET) {
+    if (ch === code[i]) continue;
+    tried++;
+    try { C.seedFromCode(code.slice(0, i) + ch + code.slice(i + 1)); passed++; } catch (e) { assert.match(e.message, /check characters/); }
+  }
+  assert.equal(tried, 56 * 31);
+  assert.equal(passed, 0); // 24 check bits: one wrong code in about 16.7 million slips through
+  const g = code.match(/.{4}/g);
+  for (let i = 0; i < 13; i++) {
+    if (g[i] === g[i + 1]) continue;
+    const sw = [...g]; [sw[i], sw[i + 1]] = [sw[i + 1], sw[i]];
+    assert.throws(() => C.seedFromCode(sw.join(' ')), /check characters/);
+  }
+});
+t('an older 24-word backup converts to the code of the same seed (tools/legacy-words.mjs)', () => {
+  assert.deepEqual(seedFromWords('abandon '.repeat(23) + 'art'), ZERO); // standard BIP-39 vector
+  assert.equal(C.codeFromSeed(seedFromWords('  ' + ('abandon '.repeat(23) + 'art').toUpperCase())), ZERO_CODE);
+  assert.equal(C.codeFromSeed(seedFromWords('legal winner thank year wave sausage worth useful '.repeat(2) + 'legal winner thank year wave sausage worth title')), 'FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZP 3EX8');
+  assert.throws(() => seedFromWords('abandon '.repeat(11) + 'about'), /24 words/);
+  assert.throws(() => seedFromWords('abandon '.repeat(23) + 'zoo'), /checksum/);
+});
+t('the page core does not load the word list', () => {
+  const src = fs.readFileSync(new URL('../src/core.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.ok(!/bip39|wordlist|legacy-words/.test(src));
 });
 for (const level of [65, 87]) {
   t(`level ${level}: expanded key identical to the ZKNox signer used by the contract tests`, () => {
-    const seed = C.seedFromPhrase(PHRASE);
+    const seed = ZERO;
     const k = C.keyFromSeed(level, seed);
     assert.equal(k.pk.length, C.LEVELS[level].pkLen);
     const out = execFileSync('node', [`qb-sign${level}.mjs`, C.toHex(seed), '0x00', C.toHex(C.CONTEXT)], { cwd: ED }).toString();
@@ -48,7 +84,7 @@ for (const level of [65, 87]) {
     assert.deepEqual(k.fingerprint, C.keccak(C.concat([Uint8Array.of(level), k.pk])));
   });
   t(`level ${level}: signature length and self-check`, () => {
-    const k = C.keyFromSeed(level, C.seedFromPhrase(PHRASE));
+    const k = C.keyFromSeed(level, ZERO);
     const sig = C.sign(k, new Uint8Array([1, 2, 3]));
     assert.equal(sig.length, C.LEVELS[level].sigLen);
   });

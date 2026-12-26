@@ -1,6 +1,6 @@
 # Qbrellium Vault deploy page (testnet only)
 
-`dist/qbrellium-vault-deploy.html` (173,319 bytes, sha256 `f9615cddcb8ecdd5a48f64b15474ab84a368a8dfc0e01b18f403334e95b449af`):
+`dist/qbrellium-vault-deploy.html` (173,270 bytes, sha256 `7c12370cab6cc1cdbc6c54ea18a93720b88e279fb63361e21d57beab34d476a6`):
 one self-contained page that deploys, through the user's wallet on Base Sepolia, the Keccak helper, the ML-DSA-65
 and ML-DSA-87 verifiers (ZKNox, experimental, not audited), a no-value test token VTEST with an open faucet
 (100 per address per day, no premint, no owner) and QbVaultV1 (cap 100,000 tokens for 60 days).

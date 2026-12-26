@@ -9,15 +9,18 @@ a single-file page to deploy it, and the tests.
 ## Limits, read these first
 
 - The ML-DSA verifier is ZKNox's ETHDILITHIUM code. Its authors label it experimental. It has not been audited.
-- The vault has no key change and no key recovery. If you lose the 24-word backup of your ML-DSA key, whatever
+- The vault has no key change and no key recovery. If you lose the backup code of your ML-DSA key, whatever
   you deposited stays in the vault for good.
 - No mainnet deployment is planned before an external audit.
 - The second signature protects tokens while they are in the vault. After a withdrawal they are protected by the
   receiving wallet's key alone.
-- So far the pages have been run with two wallets only, both at ML-DSA-65: the MetaMask extension in desktop Chrome
-  and MetaMask Mobile (its in-app browser). Other wallets are not confirmed.
-- ML-DSA-87 has been run on desktop only, paying the gas directly. A wallet's sponsored gas option failed for
-  transactions of that size in our tests.
+- So far the pages have been run with two wallets only: the MetaMask extension in desktop Chrome (ML-DSA-65 and
+  ML-DSA-87) and MetaMask Mobile (its in-app browser, ML-DSA-65). Other wallets are not confirmed.
+- ML-DSA-87 needs the gas paid directly. A wallet's sponsored gas option timed out for transactions of that size
+  in our tests. In our runs MetaMask selected that option by default, so it had to be changed by hand each time.
+- Those hand runs used the earlier page, which wrote the key backup as 24 words. The page now uses a backup code
+  (see "Backup code" below). The new page has passed the headless-browser tests; it has not been run by hand on
+  Base Sepolia yet.
 - We did not write any cryptography. Key generation and signing use @noble/post-quantum; verification uses ZKNox.
 
 ## Try it
@@ -32,9 +35,10 @@ This address means nothing on any other network. There is no QBRM token.
 2. Open "Try the public test vault". The address is filled in for you; press "Use this vault".
 3. Press "Get test tokens" (100 per address per day, no value).
 4. Choose ML-DSA-65 or ML-DSA-87. The choice is permanent for that account.
-5. Write the 24 words on paper, type them back, register, deposit, withdraw.
+5. Write the backup code on paper (14 groups of 4 characters), type it back, register, deposit, withdraw.
 
 In our runs MetaMask offered to pay the gas, so no test ETH was needed. That is the wallet's choice and can change.
+For ML-DSA-87 choose to pay the gas yourself; that needs a little Base Sepolia test ETH.
 You can also deploy your own set with the deploy page; that needs a little Base Sepolia test ETH.
 
 Both pages are single HTML files with no network requests of their own.
@@ -46,7 +50,26 @@ Both pages are single HTML files with no network requests of their own.
 - `withdraw(to, amount, deadline, pk, sig)`: must come from your wallet and carry an ML-DSA signature over the
   withdrawal details. The signature is valid for at most 10 minutes and can be used once.
 - ML-DSA-87 is the stronger level and costs more gas per withdrawal. Level 44 is not accepted.
-- Your ML-DSA key comes from a 24-word phrase (BIP-39, 256 bits) that is separate from your wallet's phrase.
+- Your ML-DSA key comes from 32 random bytes made in your browser. It has nothing to do with your wallet's key.
+
+## Backup code
+
+The paper backup of the ML-DSA key is a code: the 32 bytes plus 3 check bytes in Crockford base32, 56 characters
+shown as 14 groups of 4. The letters I, L, O and U are never used. The check bytes catch a mistyped character
+before anything is signed. No word list is involved, and it is not a wallet seed phrase.
+
+Earlier builds of the page (until 26 Dec 2026) wrote the same 32 bytes as 24 words. We removed that: a page that
+asks for 24 words looks like a page that steals wallet phrases. The key is the same, so an older backup still
+works after one conversion on your own machine, offline:
+
+```
+cd vault-app
+npm install
+node tools/words-to-code.mjs
+```
+
+It asks for the 24 words on the keyboard and prints the code for the same key. Never type the words or the code
+into a website, a chat or a form.
 
 ## What has been tested
 
@@ -55,14 +78,16 @@ Both pages are single HTML files with no network requests of their own.
 | Vault contract, local | 19 of 19 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 13 of 13 |
-| Vault page in a headless browser, both levels | 40 of 40 |
+| Page logic | 16 of 16 |
+| Vault page in a headless browser, both levels | 43 of 43 |
 | Deploy page in a headless browser | 15 of 15 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 259 of 259 |
 | Vault and verifiers on Base Sepolia, both levels, by hand | register, deposit, withdraw done |
 | Public site, MetaMask desktop and MetaMask Mobile, ML-DSA-65 | faucet, register, deposit, withdraw done |
+| Public site, MetaMask desktop, ML-DSA-87, gas paid directly | faucet, register, deposit, withdraw done |
 
-The faucet token was deployed on Base Sepolia on 22 Dec 2026 and used from both wallets.
+The faucet token was deployed on Base Sepolia on 22 Dec 2026 and used from both wallets. The runs on the public
+site were done with the earlier 24-word page; the contract and the transaction format have not changed.
 Gas numbers are in `contracts/README.md`.
 
 ## Layout
@@ -77,11 +102,11 @@ Gas numbers are in `contracts/README.md`.
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `99a48abda7808fae31266dda363a4f6b8502e3659f3e5ca749a4d5336cefb590`
-- `docs/deploy.html` sha256 `f9615cddcb8ecdd5a48f64b15474ab84a368a8dfc0e01b18f403334e95b449af`
+- `docs/vault.html` sha256 `2929ca1bfbf2e44f25a013be71f62851b67d7ce71d79ab3f571041128521be34`
+- `docs/deploy.html` sha256 `7c12370cab6cc1cdbc6c54ea18a93720b88e279fb63361e21d57beab34d476a6`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:
-this page never asks for it.
+these pages never ask for it, and they no longer ask for words of any kind.
 
 ## About the project
 

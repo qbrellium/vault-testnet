@@ -1,4 +1,4 @@
-// Qbrellium Vault page: wallet glue and UI. Keys live only in page memory. No storage of keys or phrases.
+// Qbrellium Vault page: wallet glue and UI. Keys live only in page memory. No storage of keys or backup codes.
 import * as C from './core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +7,7 @@ const show = (id, on = true) => { $(id).hidden = !on; };
 
 let eth = null, account = null, vault = null, tokenAddr = null, decimals = 18;
 let faucet = 0n;   // claim amount if the vault's token has an open faucet, else 0
-let draft = null;   // { level, phrase, seed } during setup, before the backup check
+let draft = null;   // { level, seed, code } during setup, before the backup check
 let key = null;     // the account's ML-DSA key once loaded
 
 // ---------- wallet ----------
@@ -131,38 +131,44 @@ async function doClaim() {
   } catch (e) { say('Claim failed: ' + errText(e)); }
 }
 
-// ---------- setup: level, phrase, backup check, register ----------
+// ---------- setup: level, backup code, backup check, register ----------
 function startSetup() {
   const level = Number(document.querySelector('input[name=level]:checked')?.value);
   if (![65, 87].includes(level)) { say('Choose a level first.'); return; }
   if (!$('permanent').checked) { say('Please confirm that the level and the key are permanent.'); return; }
-  const phrase = C.newPhrase();
-  draft = { level, phrase, seed: C.seedFromPhrase(phrase) };
-  const box = $('words'); box.textContent = '';
-  phrase.split(' ').forEach((w, i) => {
+  const seed = C.newSeed();
+  draft = { level, seed, code: C.codeFromSeed(seed) };
+  const box = $('code'); box.textContent = '';
+  C.codeGroups(draft.code).forEach((g, i) => {
     const d = document.createElement('div'); d.className = 'w';
-    d.textContent = `${i + 1}. ${w}`; box.appendChild(d);
+    d.textContent = `${i + 1}. ${g}`; box.appendChild(d);
   });
-  show('p-words'); show('p-check', false);
+  show('p-code'); show('p-check', false);
   $('wrote').checked = false;
-  say(`A new ML-DSA-${level} recovery phrase was created in this page's memory.`);
+  say(`A new ML-DSA-${level} backup code was created in this page's memory.`);
 }
 
-function hideWords() {
-  if (!$('wrote').checked) { say('Write the 24 words on paper first.'); return; }
-  $('words').textContent = '';
-  show('p-words', false); show('p-check');
+function hideCode() {
+  if (!$('wrote').checked) { say('Write the 14 groups on paper first.'); return; }
+  $('code').textContent = '';
+  show('p-code', false); show('p-check');
   $('retype').value = '';
-  say('Words hidden. Type them back from your paper.');
+  say('Code hidden. Type it back from your paper.');
 }
 
 async function checkAndRegister() {
-  if (!draft) { say('Create a phrase first.'); return; }
+  if (!draft) { say('Create a backup code first.'); return; }
+  // compare with the code that was shown, group by group, so a copying mistake can be found on the paper
+  const shown = C.codeGroups(draft.code), typed = C.codeGroups($('retype').value);
+  const chars = typed.join('').length;
+  if (chars !== C.CODE_CHARS) { say(`Code check failed: the code has 14 groups of 4 characters (56), you typed ${chars}.`); return; }
+  const wrong = shown.map((g, i) => (g === typed[i] ? 0 : i + 1)).filter(Boolean);
+  if (wrong.length) { say(`Code check failed: group ${wrong.join(', ')} ${wrong.length > 1 ? 'do' : 'does'} not match the code you were shown. Check your paper. If the paper is wrong, press "Create my backup code" again and start over with a new code.`); return; }
   let seed;
-  try { seed = C.seedFromPhrase($('retype').value); } catch (e) { say('Phrase check failed: ' + e.message); return; }
-  if (C.toHex(seed) !== C.toHex(draft.seed)) { say('These words do not match the phrase you were shown. Check your paper.'); return; }
+  try { seed = C.seedFromCode($('retype').value); } catch (e) { say('Code check failed: ' + e.message); return; }
+  if (C.toHex(seed) !== C.toHex(draft.seed)) { say('Code check failed: this is not the code you were shown.'); return; }
   try {
-    say('Phrase matches. Building your key (this can take a few seconds)…');
+    say('Code matches. Building your key (this can take a few seconds)…');
     await new Promise((r) => setTimeout(r, 30));
     const k = C.keyFromSeed(draft.level, seed);
     const msg = C.registerMessage({ chainId: C.CHAIN_ID, vault, account, level: k.level, pkHash: k.pkHash });
@@ -179,7 +185,7 @@ async function checkAndRegister() {
 async function doDeposit() {
   try {
     const amount = C.parseAmount($('d-amount').value, decimals);
-    if (!$('d-have').checked) throw new Error('confirm that you still have your 24 words; without them a deposit can never be withdrawn');
+    if (!$('d-have').checked) throw new Error('confirm that you still have your backup code; without it a deposit can never be withdrawn');
     const inWallet = await callU(tokenAddr, C.calldata.addr('balanceOf', account));
     if (amount > inWallet) throw new Error(`you have ${C.formatAmount(inWallet, decimals)} in your wallet, so you cannot deposit ${C.formatAmount(amount, decimals)}`);
     const allowance = await callU(tokenAddr, C.calldata.addr2('allowance', account, vault));
@@ -193,15 +199,15 @@ async function doDeposit() {
 // ---------- withdraw ----------
 async function loadKey() {
   try {
-    const seed = C.seedFromPhrase($('w-phrase').value);
+    const seed = C.seedFromCode($('w-code').value);
     const level = Number(await callU(vault, C.calldata.addr('levelOf', account)));
     if (!level) throw new Error('this account is not registered in the vault');
     say(`Building your ML-DSA-${level} key…`);
     await new Promise((r) => setTimeout(r, 30));
     const k = C.keyFromSeed(level, seed); // the level always comes from the contract
     const onchain = (await call(vault, C.calldata.addr('pqKeyHash', account))).toLowerCase();
-    if (C.toHex(k.fingerprint) !== onchain) throw new Error('this phrase is not the key registered for this account');
-    key = k; $('w-phrase').value = '';
+    if (C.toHex(k.fingerprint) !== onchain) throw new Error('this code is not the key registered for this account');
+    key = k; $('w-code').value = '';
     show('w-load', false); show('w-ready');
     say('Key loaded. It matches the key registered on-chain.');
   } catch (e) { say('Could not load the key: ' + errText(e)); }
@@ -232,9 +238,9 @@ async function doWithdraw() {
 
 function forget() {
   key = null; draft = null;
-  for (const id of ['retype', 'w-phrase']) $(id).value = '';
-  $('words').textContent = '';
-  show('w-load'); show('w-ready', false); show('p-words', false); show('p-check', false);
+  for (const id of ['retype', 'w-code']) $(id).value = '';
+  $('code').textContent = '';
+  show('w-load'); show('w-ready', false); show('p-code', false); show('p-check', false);
   say('Key removed from this page. (The browser may still hold copies in memory until the tab is closed.)');
 }
 
@@ -250,7 +256,7 @@ const on = (id, fn) => $(id).addEventListener('click', async () => {
 on('connect', connect);
 on('use-vault', useVault);
 on('create', startSetup);
-on('hide', hideWords);
+on('hide', hideCode);
 on('register', checkAndRegister);
 on('deposit', doDeposit);
 on('claim', doClaim);
