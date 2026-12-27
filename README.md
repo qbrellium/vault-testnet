@@ -19,8 +19,8 @@ a single-file page to deploy it, and the tests.
 - ML-DSA-87 needs the gas paid directly. A wallet's sponsored gas option timed out for transactions of that size
   in our tests. In our runs MetaMask selected that option by default, so it had to be changed by hand each time.
 - Those hand runs used the earlier page, which wrote the key backup as 24 words. The page now uses a backup code
-  (see "Backup code" below). The new page has passed the headless-browser tests; it has not been run by hand on
-  Base Sepolia yet.
+  (see "Backup code" below). The new page has passed the headless-browser tests, also against the deployed contracts
+  on a local fork of Base Sepolia; it has not been run by hand with a real wallet yet.
 - We did not write any cryptography. Key generation and signing use @noble/post-quantum; verification uses ZKNox.
 
 ## Try it
@@ -31,7 +31,8 @@ The pages are served at https://qbrellium.github.io/vault-testnet/
 
 This address means nothing on any other network. There is no QBRM token.
 
-1. Add the Base Sepolia network to your wallet. On a phone, open the site in the browser inside your wallet app.
+1. On a phone, open the site in the browser inside your wallet app. If your wallet does not have the Base Sepolia
+   network yet, the page asks the wallet to add it and you confirm there.
 2. Open "Try the public test vault". The address is filled in for you; press "Use this vault".
 3. Press "Get test tokens" (100 per address per day, no value).
 4. Choose ML-DSA-65 or ML-DSA-87. The choice is permanent for that account.
@@ -78,8 +79,9 @@ into a website, a chat or a form.
 | Vault contract, local | 19 of 19 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 16 of 16 |
-| Vault page in a headless browser, both levels | 43 of 43 |
+| Page logic | 17 of 17 |
+| Vault page in a headless browser, both levels | 48 of 48 |
+| Same checks against the contracts deployed on Base Sepolia, on a local fork | 48 of 48 |
 | Deploy page in a headless browser | 15 of 15 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 259 of 259 |
 | Vault and verifiers on Base Sepolia, both levels, by hand | register, deposit, withdraw done |
@@ -102,7 +104,7 @@ Gas numbers are in `contracts/README.md`.
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `2929ca1bfbf2e44f25a013be71f62851b67d7ce71d79ab3f571041128521be34`
+- `docs/vault.html` sha256 `15e321168367243e95221c8fa4a04babf49a766afac380737fb8a79235b9130d`
 - `docs/deploy.html` sha256 `7c12370cab6cc1cdbc6c54ea18a93720b88e279fb63361e21d57beab34d476a6`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:

@@ -60,6 +60,15 @@ t('every single-character change and every swap of two neighbouring groups fails
     assert.throws(() => C.seedFromCode(sw.join(' ')), /check characters/);
   }
 });
+t('a list of words is told apart from a code', () => {
+  assert.ok(C.looksLikeWords('abandon '.repeat(23) + 'art'));
+  assert.ok(C.looksLikeWords(' Legal winner thank year wave sausage worth useful legal winner thank year \n'));
+  assert.ok(!C.looksLikeWords(ZERO_CODE));
+  assert.ok(!C.looksLikeWords('FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZQ YZVZ FXZP KKKK'));
+  assert.ok(!C.looksLikeWords('abcd efgh jkmn pqrs tvwx yzab cdef ghjk mnpq rstv wxyz abcd efgh jkmn'));
+  assert.ok(!C.looksLikeWords('legal winner thank'));
+  assert.ok(!C.looksLikeWords(''));
+});
 t('an older 24-word backup converts to the code of the same seed (tools/legacy-words.mjs)', () => {
   assert.deepEqual(seedFromWords('abandon '.repeat(23) + 'art'), ZERO); // standard BIP-39 vector
   assert.equal(C.codeFromSeed(seedFromWords('  ' + ('abandon '.repeat(23) + 'art').toUpperCase())), ZERO_CODE);

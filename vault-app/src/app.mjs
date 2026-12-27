@@ -28,15 +28,31 @@ const rpc = (method, params = []) => eth.request({ method, params });
 const call = async (to, data) => rpc('eth_call', [{ to, data: C.toHex(data) }, 'latest']);
 const callU = async (to, data) => BigInt(await call(to, data));
 
+// Network details as published in the Base documentation. They are handed to the wallet; this page contacts no server.
+const CHAIN_HEX = '0x' + C.CHAIN_ID.toString(16);
+const CHAIN_PARAMS = {
+  chainId: CHAIN_HEX, chainName: 'Base Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: ['https://sepolia.base.org'], blockExplorerUrls: ['https://sepolia.basescan.org'],
+};
 async function ensureChain() {
   const id = parseInt(await rpc('eth_chainId'), 16);
   if (id === C.CHAIN_ID) return;
   try {
-    await rpc('wallet_switchEthereumChain', [{ chainId: '0x' + C.CHAIN_ID.toString(16) }]);
+    await rpc('wallet_switchEthereumChain', [{ chainId: CHAIN_HEX }]);
   } catch (e) {
-    throw new Error('Please switch your wallet to Base Sepolia (chain id 84532). ' + errText(e));
+    if (e && e.code === 4001) throw new Error('Please switch your wallet to Base Sepolia (chain id 84532). ' + errText(e));
+    // the wallet does not know the network yet: ask it to add it; the user confirms in the wallet
+    say('Your wallet does not have Base Sepolia yet. Confirm adding it in your wallet…');
+    try {
+      await rpc('wallet_addEthereumChain', [CHAIN_PARAMS]);
+    } catch (e2) {
+      throw new Error('Please add Base Sepolia to your wallet (chain id 84532, RPC https://sepolia.base.org) and switch to it. ' + errText(e2));
+    }
+    if (parseInt(await rpc('eth_chainId'), 16) !== C.CHAIN_ID) {
+      try { await rpc('wallet_switchEthereumChain', [{ chainId: CHAIN_HEX }]); } catch {}
+    }
   }
-  if (parseInt(await rpc('eth_chainId'), 16) !== C.CHAIN_ID) throw new Error('This page only runs on Base Sepolia.');
+  if (parseInt(await rpc('eth_chainId'), 16) !== C.CHAIN_ID) throw new Error('This page only runs on Base Sepolia. Switch your wallet to it and try again.');
 }
 
 async function connect() {
@@ -199,6 +215,7 @@ async function doDeposit() {
 // ---------- withdraw ----------
 async function loadKey() {
   try {
+    if (C.looksLikeWords($('w-code').value)) throw new Error('this looks like a list of words. This page reads the backup code only (14 groups of 4 characters). An older word backup is the same key: the repository README explains how to convert it on your own machine');
     const seed = C.seedFromCode($('w-code').value);
     const level = Number(await callU(vault, C.calldata.addr('levelOf', account)));
     if (!level) throw new Error('this account is not registered in the vault');

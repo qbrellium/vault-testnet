@@ -2,14 +2,19 @@
 # Needs: anvil --hardfork osaka --chain-id 84532 --port 8570, contracts from script/DeployVaultLocal.s.sol.
 # Run: python3 test/e2e.test.py <vault address>
 # The vault's token must be the faucet token (QbFaucetToken); each user claims from the page.
-import sys, pathlib, re, subprocess, json, urllib.request
+#
+# The same checks can run against the contracts deployed on Base Sepolia, on a local fork (nothing is sent to the
+# real network). Use two fresh addresses, because a level cannot be changed once an address has registered:
+#   anvil --fork-url https://sepolia.base.org --chain-id 84532 --port 8571 --hardfork osaka --auto-impersonate
+#   cast rpc anvil_setBalance <address 1> 0x16345785D8A0000 --rpc-url http://127.0.0.1:8571   (and address 2)
+#   QB_E2E_RPC=http://127.0.0.1:8571 QB_E2E_ACCOUNTS=<address 1>,<address 2> python3 test/e2e.test.py <public vault address>
+import sys, os, pathlib, re, subprocess, json, urllib.request
 from playwright.sync_api import sync_playwright
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent / "dist" / "qbrellium-vault.html"
 VAULT = sys.argv[1]
-RPC = "http://127.0.0.1:8570"
-A = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
-B = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+RPC = os.environ.get("QB_E2E_RPC", "http://127.0.0.1:8570")
+A, B = os.environ.get("QB_E2E_ACCOUNTS", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x70997970C51812dc3A010C7d01b50e0d17dc79C8").split(",")
 MOCK = """
 window.__sent = [];
 window.ethereum = { isMetaMask: true, on() {},
@@ -97,6 +102,8 @@ def run_user(b, acct, level, amount_in, amount_out):
     typo = list(groups); typo[3] = typo[3][:2] + ("7" if typo[3][2] != "7" else "8") + typo[3][3]
     page.fill("#w-code", " ".join(typo)); page.click("#load"); wait_log(page, "check characters do not match")
     check(f"[{level}] a mistyped code is caught by its check characters", not page.is_visible("#w-ready"))
+    page.fill("#w-code", "legal winner thank year wave sausage worth useful legal winner thank year"); page.click("#load"); wait_log(page, "looks like a list of words")
+    check(f"[{level}] words typed instead of a code get a plain answer", not page.is_visible("#w-ready"))
     other_code = page.evaluate("window.QbApp.C.codeFromSeed(window.QbApp.C.newSeed())")
     page.fill("#w-code", other_code); page.click("#load"); wait_log(page, "not the key registered")
     check(f"[{level}] a different code is refused before signing", not page.is_visible("#w-ready"))
@@ -117,10 +124,45 @@ def run_user(b, acct, level, amount_in, amount_out):
     check(f"[{level}] page made no requests other than the mock wallet's", not external, external)
     ctx.close()
 
+NET_MOCK = """
+window.__asked = []; window.__chain = '0x1';
+window.ethereum = { isMetaMask: true, on() {},
+  request: async ({ method, params }) => {
+    window.__asked.push(method);
+    if (method === 'eth_requestAccounts' || method === 'eth_accounts') return ['%(acct)s'];
+    if (method === 'eth_chainId') return window.__chain;
+    if (method === 'wallet_switchEthereumChain') {
+      if (window.__known) { window.__chain = params[0].chainId; return null; }
+      const e = new Error('Unrecognized chain ID "0x14a34". Try adding the chain using wallet_addEthereumChain first.'); e.code = %(code)s; throw e;
+    }
+    if (method === 'wallet_addEthereumChain') {
+      if (%(refuse)s) { const e = new Error('User rejected the request.'); e.code = 4001; throw e; }
+      window.__added = params[0]; window.__known = true; if (%(autoswitch)s) window.__chain = params[0].chainId; return null;
+    }
+    const j = JSON.parse(await window.__rpc(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params || [] })));
+    if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; throw e; }
+    return j.result;
+  } };
+"""
+def run_network_cases(b):
+    def start(code, refuse, autoswitch):
+        ctx = b.new_context(viewport={"width": 390, "height": 860}); page = ctx.new_page()
+        page.expose_function("__rpc", lambda body: urllib.request.urlopen(urllib.request.Request(RPC, data=body.encode(), headers={"content-type": "application/json"}), timeout=120).read().decode())
+        page.add_init_script(NET_MOCK % {"acct": A, "code": code, "refuse": refuse, "autoswitch": autoswitch})
+        page.goto(PAGE.as_uri()); page.click("#connect"); return page
+    page = start("4902", "false", "true"); wait_log(page, "Connected")
+    added = page.evaluate("window.__added")
+    check("network missing in the wallet: the page asks to add Base Sepolia, then connects", added and added["chainId"] == "0x14a34" and added["rpcUrls"] == ["https://sepolia.base.org"] and added["chainName"] == "Base Sepolia" and added["blockExplorerUrls"] == ["https://sepolia.basescan.org"], added)
+    page = start("-32603", "false", "false"); wait_log(page, "Connected")
+    check("wallet adds the network without switching (and reports another error code): the page switches, then connects", page.evaluate("window.__chain") == "0x14a34" and page.evaluate("window.__asked.filter(m => m === 'wallet_switchEthereumChain').length") == 2)
+    page = start("4902", "true", "true"); wait_log(page, "Please add Base Sepolia to your wallet")
+    check("user refuses to add the network: plain instruction, vault section stays closed", not page.is_visible("#use-vault") and "chain id 84532, RPC https://sepolia.base.org" in log(page))
+
 html = PAGE.read_text()
 check("page carries no word list and no word-backup input", "abandon" not in html and "ability" not in html and "w-phrase" not in html and "24 words" not in html and "24-word" not in html)
 with sync_playwright() as p:
     b = p.chromium.launch()
+    run_network_cases(b)
     run_user(b, A, 65, "100", "40")
     run_user(b, B, 87, "60.5", "0.5")
     for frag, want in ((VAULT, VAULT), ("not-an-address", "")):

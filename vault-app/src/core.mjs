@@ -72,6 +72,12 @@ export function normalizeCode(text) {
 }
 export function codeGroups(text) { return normalizeCode(text).match(/.{1,4}/g) ?? []; }
 
+/** True when the text is a dozen or more plain words rather than a code (an older word backup typed by habit). */
+export function looksLikeWords(text) {
+  const t = String(text).trim().split(/\s+/).filter(Boolean);
+  return t.length >= 12 && t.every((w) => /^[a-z]+$/i.test(w)) && t.some((w) => w.length !== 4);
+}
+
 export function seedFromCode(text) {
   const s = normalizeCode(text);
   const bad = [...new Set(s.replace(/[0-9A-HJKMNP-TV-Z]/g, ''))];
