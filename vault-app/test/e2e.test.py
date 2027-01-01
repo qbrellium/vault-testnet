@@ -91,7 +91,8 @@ def run_user(b, acct, level, amount_in, amount_out):
     wait_log(page, "press the button again, you do not need to type it", 300000)
     body = page.evaluate("document.body.innerText") + page.input_value("#retype")
     check(f"[{level}] after a correct check the typed code is gone from the page, also when the registration fails", not page.is_visible("#retype") and page.input_value("#retype") == "" and page.is_visible("#p-checked") and groups[0] not in body.upper().replace("O", "0") and page.evaluate("window.__sent.length") == sent0)
-    check(f"[{level}] a gas-sponsor failure is explained in plain words", "pay the network fee in ETH" in log(page))
+    check(f"[{level}] a gas-sponsor failure is explained in plain words", "Pay the network fee in ETH" in log(page) and "Then press the button again" in log(page))
+    check(f"[{level}] size limit: {'told before sending that a sponsor cannot carry this transaction' if level == 87 else 'no size warning at this level'}", ("can never be included" in log(page)) == (level == 87) and ("131" not in log(page) if level == 65 else "128.0 KB per transaction" in log(page)))
     page.click("#register")
     wait_log(page, f"Register ML-DSA-{level}: done", 300000)
     page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)
@@ -192,6 +193,15 @@ def run_trust_cases(b):
     rpc_raw("evm_revert", [snap])
     ctx, page = open_vault(b, OTHER, VAULT)
     check("ordinary account: no smart-account note", not page.is_visible("#smart-note") and page.is_visible("#s-setup"))
+    # an account without ETH chooses ML-DSA-87: it is told at once that it needs ETH, before it writes a code down
+    page.check("input[name=level][value='65']"); page.check("#permanent"); page.click("#create"); wait_log(page, "A new ML-DSA-65 backup code")
+    no65 = "holds no ETH" not in log(page)
+    page.check("input[name=level][value='87']"); page.click("#create"); wait_log(page, "A new ML-DSA-87 backup code")
+    try: wait_log(page, "holds no ETH", 20000)
+    except Exception: pass
+    check("account without ETH: warned when it chooses ML-DSA-87, not for ML-DSA-65", no65 and "holds no ETH" in log(page))
+    page.click("#h87 summary")
+    check("the page explains ML-DSA-87 and sponsored gas", page.is_visible("#h87 p") and "131,072 bytes" in page.text_content("#h87"))
     ctx.close()
 
 NET_MOCK = """

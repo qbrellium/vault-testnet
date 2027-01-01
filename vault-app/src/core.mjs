@@ -157,6 +157,15 @@ export function isPublishedVaultCode(codeHex) {
 }
 /** EIP-7702: an account whose code is 0xef0100 + address has delegated to a smart-account contract. */
 export const isDelegated = (codeHex) => /^0xef0100[0-9a-f]{40}$/i.test(String(codeHex).trim());
+// Why a sponsored ML-DSA-87 transaction cannot work. Measured on Base Sepolia (1 Jan 2027): the network refuses a
+// transaction above 131,072 bytes ("oversized data"). A wallet's gas sponsor does not send the call as it is: in
+// MetaMask's relayed transactions the call data appears twice (once as the call, once in the signed delegation that
+// pins the call), plus about 1.8 KB. Measured: ML-DSA-65 register 41,604 B became 85,028 B. ML-DSA-87 (72,484 B)
+// would become about 146,800 B, above the limit, so it is never included and the wallet reports a timeout.
+export const TX_SIZE_LIMIT = 131072;
+export const SPONSOR_OVERHEAD = 2304; // measured 1,820 B of wrapping plus room for the transaction envelope
+export const sponsoredSize = (dataLength) => 2 * dataLength + SPONSOR_OVERHEAD;
+export const fitsSponsored = (dataLength) => sponsoredSize(dataLength) <= TX_SIZE_LIMIT;
 /** Wallet errors that come from a gas sponsor or relayer rather than from the chain. */
 export const looksSponsored = (text) => /relay|gas station|sponsor|paymaster|FAILED_TIMEOUT/i.test(String(text));
 

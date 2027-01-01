@@ -1,6 +1,6 @@
 # Qbrellium Vault deploy page (testnet only)
 
-`dist/qbrellium-vault-deploy.html` (173,315 bytes, sha256 `034aad34e6f3585caa67b10918e65778a15a1766d45a263a03f54e45eaf2a6a3`):
+`dist/qbrellium-vault-deploy.html` (173,315 bytes, sha256 `ddd093adef2ae2d24289711609e7bb864d2ff635df504cf0b2754763f40f37b6`):
 one self-contained page that deploys, through the user's wallet on Base Sepolia, the Keccak helper, the ML-DSA-65
 and ML-DSA-87 verifiers (ZKNox, experimental, not audited), a no-value test token VTEST with an open faucet
 (100 per address per day, no premint, no owner) and QbVaultV1 (cap 100,000 tokens for 60 days).
@@ -21,4 +21,4 @@ Repeat: `ln -s ../vault-app/node_modules node_modules` (after `npm install` in `
 `node extract.mjs <checkout>`, `node build.mjs` (twice gives the same sha256),
 `python3 test/e2e.test.py` on `anvil --hardfork osaka --chain-id 84532 --port 8570` (16 checks: 5 transactions on the
 first run, 2 on the second with helper and verifiers reused, and a refused vault transaction followed by a retry). Then the Vault page end-to-end against the deployed
-vault: 64 of 64.
+vault: 68 of 68.

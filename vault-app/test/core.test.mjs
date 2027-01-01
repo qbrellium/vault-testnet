@@ -151,4 +151,20 @@ t('smart-account and sponsor detection', () => {
   assert.equal(C.looksSponsored('execution reverted'), false);
   assert.equal(C.codeHash('0x'), '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
 });
+t('sponsored size: ML-DSA-65 fits under the network limit, ML-DSA-87 does not', () => {
+  assert.equal(C.TX_SIZE_LIMIT, 131072);
+  // measured on Base Sepolia: register 65 sent as 41,604 B arrived as 85,028 B through MetaMask's relayer; withdraw 41,668 -> 85,156
+  assert.ok(C.sponsoredSize(41604) >= 85028 && C.sponsoredSize(41668) >= 85156);
+  for (const n of [41604, 41668]) assert.equal(C.fitsSponsored(n), true);
+  for (const n of [72484, 72548]) assert.equal(C.fitsSponsored(n), false);
+  // the real call data sizes, from the calldata builders
+  const k65 = new Uint8Array(38112), s65 = new Uint8Array(3309), k87 = new Uint8Array(67680), s87 = new Uint8Array(4627);
+  const a = '0x1111111111111111111111111111111111111111';
+  assert.equal(C.calldata.register(65, k65, s65).length, 41604);
+  assert.equal(C.calldata.withdraw(a, 1n, 2n, k65, s65).length, 41668);
+  assert.equal(C.calldata.register(87, k87, s87).length, 72484);
+  assert.equal(C.calldata.withdraw(a, 1n, 2n, k87, s87).length, 72548);
+  assert.equal(C.fitsSponsored(64384), true);
+  assert.equal(C.fitsSponsored(64385), false);
+});
 console.log(`\n${n} passed`);

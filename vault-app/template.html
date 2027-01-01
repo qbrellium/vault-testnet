@@ -23,6 +23,7 @@
   .lvl { border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; }
   .groups { display:grid; grid-template-columns: repeat(auto-fill, minmax(104px,1fr)); gap:6px; margin:10px 0; user-select: none; }
   .w { background:#121315; border:1px solid var(--line); border-radius:6px; padding:6px 8px; font-family: ui-monospace, Menlo, monospace; }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--dim); }
   .kv { display:grid; grid-template-columns: 140px 1fr; gap:4px 10px; word-break: break-all; }
   pre#log { white-space: pre-wrap; background:#121315; border:1px solid var(--line); border-radius:8px; padding:10px; min-height:80px; max-height:260px; overflow:auto; font-size:13px; color:var(--dim); }
   .bad { color: var(--bad); }
@@ -54,7 +55,7 @@
       <span>In the vault</span><span id="st-vault">-</span>
       <span>In your wallet</span><span id="st-wallet">-</span>
     </div>
-    <p id="smart-note" hidden>This account is a smart account (EIP-7702). Wallets then tend to send transactions through a gas sponsor, and that path did not go through for ML-DSA-87 in our tests. Use ML-DSA-65, or choose to pay the network fee in ETH each time your wallet asks you to confirm.</p>
+    <p id="smart-note" hidden>This account is a smart account (EIP-7702). Wallets then tend to send transactions through a gas sponsor. That works for ML-DSA-65. An ML-DSA-87 transaction is too large for it: see "ML-DSA-87 and sponsored gas" below.</p>
     <div class="banner" id="v-warn" hidden>This contract does not match the vault code published in the repository, or its verifiers differ. This page will not register a key or deposit into it. If you already have tokens in it, you can still withdraw them below.</div>
     <div id="p-faucet" hidden>
       <p>This test token has an open faucet: <span id="f-amount">100</span> per address per day. It has no value.</p>
@@ -66,7 +67,12 @@
     <h2>3. Set up your ML-DSA key</h2>
     <p><b>Both the level and the key are permanent.</b> There is no key change and no recovery.</p>
     <label class="lvl"><input type="radio" name="level" value="65"> <b>ML-DSA-65</b> (NIST level 3). Smaller transactions, about 1.5M gas per withdrawal in our testnet measurement.</label>
-    <label class="lvl"><input type="radio" name="level" value="87"> <b>ML-DSA-87</b> (NIST level 5). Larger transactions, about 2.4M gas per withdrawal. You must pay the network fee yourself in ETH: a wallet's sponsored "gas paid by" option failed for this size in our tests. Run with MetaMask on desktop only; on MetaMask Mobile we could not switch the fee away from the sponsor, and it has not gone through.</label>
+    <label class="lvl"><input type="radio" name="level" value="87"> <b>ML-DSA-87</b> (NIST level 5). Larger transactions, about 2.4M gas per withdrawal. You must pay the network fee yourself in ETH: a sponsored transaction of this size is above the network's size limit. Run by hand with MetaMask on desktop only; it has not gone through on MetaMask Mobile.</label>
+    <details id="h87">
+      <summary>ML-DSA-87 and sponsored gas</summary>
+      <p>An ML-DSA-87 transaction carries about 72.5 KB of data. When a wallet pays the gas for you (MetaMask shows "Paid by MetaMask"), its relayer sends your call wrapped, and the data appears twice: about 147 KB. Base Sepolia refuses any transaction above 131,072 bytes, so that transaction is never included and the wallet reports a timeout. We measured both numbers. ML-DSA-65 carries about 41.6 KB, 85 KB when wrapped, and fits.</p>
+      <p>So for ML-DSA-87 the fee has to be paid in ETH from your own account. MetaMask on desktop: open the fee row of the confirmation and choose ETH; it has to be done for every transaction. MetaMask Mobile gives no such choice on the confirmation, and on the two phones we tried the wallet setting that governs it ("Basic functionality") could not be switched off. So with MetaMask Mobile use ML-DSA-65.</p>
+    </details>
     <label><input type="checkbox" id="permanent"> I understand the level and the key cannot be changed later.</label>
     <button id="create">Create my backup code</button>
 

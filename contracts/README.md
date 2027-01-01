@@ -51,6 +51,13 @@ withdraw 65 through the relayer 3,234,385 gas (85,156 B); register 87 with the f
 (72,484 B); withdraw 87 with the fee paid in ETH 2,386,890 gas (72,548 B). Through the relayer the same ML-DSA-87
 transactions timed out.
 
+Why: the relayed transaction calls MetaMask's delegation manager (`redeemDelegations`), and the vault call is in it
+twice, once as the call to execute and once inside the signed delegation that pins that exact call. Measured on the
+relayed ML-DSA-65 registration: 85,028 B = 2 x 41,604 B + 1,820 B. For ML-DSA-87 that gives 2 x 72,484 + 1,820 =
+146,788 B of call data. Base Sepolia refuses a transaction above 131,072 B: probed on 1 Jan 2027 with unfunded
+transactions, a 131,068 B transaction got "insufficient funds" (size accepted) and a 131,118 B one got "oversized
+data: transaction size 131118, limit 131072". Sent directly, an ML-DSA-87 transaction is about 72.6 KB and fits.
+
 ## Wycheproof vectors against a deployed verifier
 
 `wycheproof/qb-wyche.mjs` turns the ML-DSA verify vectors of C2SP/wycheproof into calls of `verify(pk, m, sig, ctx)`;

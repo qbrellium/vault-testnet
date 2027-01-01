@@ -11,8 +11,16 @@ let draft = null;   // { level, seed, code, checked } during setup; checked = th
 let key = null;     // the account's ML-DSA key once loaded
 let trusted = false; // the vault's code and its verifiers match the published build
 let smart = false;   // the account is an EIP-7702 smart account (wallets then tend to use a gas sponsor)
-const SPONSOR_HINT = ' The wallet sent this through a gas sponsor and it did not go through. In the confirmation window choose to pay the network fee in ETH, then press the button again. If your wallet gives no such choice, ML-DSA-87 cannot be used from it; ML-DSA-65 went through a sponsor in our tests.';
-const why = (e) => errText(e) + (C.looksSponsored(errText(e)) ? SPONSOR_HINT : '');
+const kb = (n) => (n / 1024).toFixed(1);
+const TOO_LARGE = (n) => `This transaction carries ${kb(n)} KB. A gas sponsor sends the data twice (about ${kb(C.sponsoredSize(n))} KB), and the network takes at most ${kb(C.TX_SIZE_LIMIT)} KB per transaction, so a sponsored confirmation ("Paid by …") can never be included.`;
+const PAY_ETH = ' Pay the network fee in ETH from this account. MetaMask on desktop: choose ETH in the fee row of the confirmation, for every transaction. MetaMask Mobile gave us no way to do that: see "ML-DSA-87 and sponsored gas" on this page.';
+// explains a wallet error; size is the call data length of the transaction that failed, if known
+const why = (e, size) => {
+  const t = errText(e);
+  if (!C.looksSponsored(t)) return t;
+  return t + ' The wallet sent this through its gas sponsor and it did not go through. ' + (size && !C.fitsSponsored(size) ? TOO_LARGE(size) : '') + PAY_ETH + ' Then press the button again.';
+};
+let lastSize = 0; // call data length of the last transaction handed to the wallet
 
 // ---------- wallet ----------
 const announced = [];
@@ -114,7 +122,9 @@ async function sendTx(label, to, data) {
   const est = BigInt(await rpc('eth_estimateGas', [tx]));
   let gas = (est * 12n) / 10n; if (gas > 16_000_000n) gas = 16_000_000n;
   tx.gas = '0x' + gas.toString(16);
-  say(`${label}: confirm in your wallet (${(data.length / 1024).toFixed(1)} KB of data)…`);
+  lastSize = data.length;
+  if (!C.fitsSponsored(data.length)) say(`${label}: ${TOO_LARGE(data.length)}${PAY_ETH}`);
+  say(`${label}: confirm in your wallet (${kb(data.length)} KB of data)…`);
   const hash = await rpc('eth_sendTransaction', [tx]);
   say(label + ': sent ' + hash + ', waiting…');
   for (let i = 0; i < 180; i++) {
@@ -195,7 +205,7 @@ async function doClaim() {
 }
 
 // ---------- setup: level, backup code, backup check, register ----------
-function startSetup() {
+async function startSetup() {
   if (!trusted) { say('This page does not register a key in a contract it cannot match to the published vault code.'); return; }
   const level = Number(document.querySelector('input[name=level]:checked')?.value);
   if (![65, 87].includes(level)) { say('Choose a level first.'); return; }
@@ -210,6 +220,12 @@ function startSetup() {
   show('p-code'); show('p-check', false); show('p-retype'); show('p-checked', false);
   $('wrote').checked = false;
   say(`A new ML-DSA-${level} backup code was created in this page's memory.`);
+  if (level === 87) {
+    // ML-DSA-87 cannot go through a gas sponsor (see TOO_LARGE), so the account itself needs ETH for the fee
+    try {
+      if (BigInt(await rpc('eth_getBalance', [account, 'latest'])) === 0n) say('This account holds no ETH. An ML-DSA-87 transaction is too large for a gas sponsor, so the account needs a little Base Sepolia test ETH to pay the fee itself. With ML-DSA-65 a sponsored confirmation fits.');
+    } catch {}
+  }
 }
 
 function hideCode() {
@@ -245,12 +261,11 @@ async function checkAndRegister() {
     const k = C.keyFromSeed(draft.level, seed);
     const msg = C.registerMessage({ chainId: C.CHAIN_ID, vault, account, level: k.level, pkHash: k.pkHash });
     const sig = C.sign(k, msg);
-    if (k.level === 87) say('Note: ML-DSA-87 transactions are large. If your wallet offers "gas paid by" a sponsor, choose to pay the gas yourself in ETH.');
     await sendTx('Register ML-DSA-' + k.level, vault, C.calldata.register(k.level, k.pk, sig));
     key = k; draft = null; $('retype').value = '';
     show('p-check', false); show('w-load', false); show('w-ready');
     await refresh();
-  } catch (e) { say('Register failed: ' + why(e) + (draft && draft.checked ? ' Your code is still in this page: press the button again, you do not need to type it.' : '')); }
+  } catch (e) { say('Register failed: ' + why(e, lastSize) + (draft && draft.checked ? ' Your code is still in this page: press the button again, you do not need to type it.' : '')); }
 }
 
 // ---------- deposit ----------
@@ -303,11 +318,10 @@ async function doWithdraw() {
     const deadline = C.checkDeadline(now + BigInt(C.DEFAULT_VALIDITY_S), now);
     const msg = C.withdrawMessage({ chainId: C.CHAIN_ID, vault, account, to, amount, nonce, deadline });
     const sig = C.sign(key, msg);
-    if (key.level === 87) say('Note: if your wallet offers "gas paid by" a sponsor, choose to pay the gas yourself in ETH.');
     await sendTx(`Withdraw (signature valid 5 minutes)`, vault, C.calldata.withdraw(to, amount, deadline, key.pk, sig));
     $('w-amount').value = '';
     await refresh();
-  } catch (e) { say('Withdraw failed: ' + why(e)); }
+  } catch (e) { say('Withdraw failed: ' + why(e, lastSize)); }
 }
 
 function forget() {

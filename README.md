@@ -18,12 +18,17 @@ a single-file page to deploy it, and the tests.
   MetaMask Mobile (its in-app browser). Other wallets are not confirmed.
 - On desktop both levels went through with the backup-code page (27 Dec 2026): ML-DSA-65 with the wallet's
   sponsored gas, ML-DSA-87 with the network fee paid in ETH.
-- ML-DSA-87 needs the network fee paid in ETH. A wallet's sponsored gas option timed out for transactions of that
-  size every time we tried. MetaMask selected that option by default, so on desktop it had to be changed by hand
-  for each transaction.
-- ML-DSA-87 has not gone through on MetaMask Mobile. In three attempts the wallet sent the registration through
-  its gas sponsor and it timed out, and we found no way there to pay the fee in ETH instead. On MetaMask Mobile
-  only ML-DSA-65 has gone through, and that run used the earlier 24-word page.
+- ML-DSA-87 needs the network fee paid in ETH. MetaMask's gas sponsor relays a call wrapped so that the call data
+  appears twice: an ML-DSA-65 registration that the page sent as 41,604 bytes is 85,028 bytes on-chain. An
+  ML-DSA-87 transaction (72,484 bytes) would become about 146,800 bytes, and Base Sepolia refuses any transaction
+  above 131,072 bytes. Both numbers are measured. So a sponsored ML-DSA-87 transaction is never included and the
+  wallet reports a timeout. MetaMask selected the sponsored option by default, so on desktop it had to be changed
+  to ETH by hand for each transaction.
+- ML-DSA-87 has not gone through on MetaMask Mobile: its confirmation gives no way to change a sponsored fee to
+  ETH, and three attempts went to the sponsor. In MetaMask's published code the sponsored path is chosen after
+  the transaction simulation; in the current app that is governed by the "Basic functionality" setting, which
+  could not be switched off on the two phones we tried. With MetaMask Mobile use ML-DSA-65: it has gone through
+  there, in a run that used the earlier 24-word page.
 - This version of the page (1 Jan 2027) adds the checks listed under "What the page checks". It has passed the
   headless-browser tests, also against the deployed contracts on a local fork of Base Sepolia; it has not been run
   by hand with a real wallet yet.
@@ -92,6 +97,9 @@ into a website, a chat or a form.
 - If the wallet switches account or disconnects, the page removes the loaded key and follows the wallet.
 - If the account is an EIP-7702 smart account, the page says so before a level is chosen, because wallets then
   tend to use a gas sponsor.
+- Before it hands a transaction to the wallet, the page works out whether a sponsored copy of it would pass the
+  network's size limit. For ML-DSA-87 it says so, says how to pay the fee in ETH, and warns an account that
+  holds no ETH when it chooses that level.
 
 ## What has been tested
 
@@ -101,9 +109,9 @@ into a website, a chat or a form.
 | Vault contract, random sequences of deposits, withdrawals and forged withdrawals with real ML-DSA signatures (3 invariants, 8 runs of 30 calls each) | 3 of 3 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 20 of 20 |
-| Vault page in a headless browser, both levels | 64 of 64 |
-| Same checks against the contracts deployed on Base Sepolia, on a local fork | 64 of 64 |
+| Page logic | 21 of 21 |
+| Vault page in a headless browser, both levels | 68 of 68 |
+| Same checks against the contracts deployed on Base Sepolia, on a local fork | 68 of 68 |
 | Deploy page in a headless browser | 16 of 16 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 262 of 262 |
 | Wycheproof ML-DSA verify vectors sent to the deployed verifiers as `eth_call` | level 65: 206 of 206, level 87: 237 of 237 |
@@ -111,7 +119,8 @@ into a website, a chat or a form.
 | Public site, backup-code page, MetaMask desktop, ML-DSA-65, sponsored gas (27 Dec 2026) | faucet, register, deposit, withdraw done |
 | Public site, backup-code page, MetaMask desktop, ML-DSA-87, fee paid in ETH (27 Dec 2026) | faucet, register, deposit, withdraw done |
 | Public site, earlier 24-word page, MetaMask Mobile, ML-DSA-65 | faucet, register, deposit, withdraw done |
-| Public site, MetaMask Mobile, ML-DSA-87 | not through: sponsored gas timed out in 3 attempts |
+| Transaction size limit of Base Sepolia, probed with unfunded transactions (1 Jan 2027) | accepted at 131,068 bytes, refused at 131,118 bytes: "oversized data … limit 131072" |
+| Public site, MetaMask Mobile, ML-DSA-87 | not through in 3 attempts: the sponsored transaction would be above that limit |
 
 The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
 carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their
@@ -132,8 +141,8 @@ transaction format have not changed since the first hand runs. Gas numbers are i
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `cb0cfde69c29a3d8b3dcca844e978f3602506b7f8cf91a96e08a7f722ef8089e`
-- `docs/deploy.html` sha256 `034aad34e6f3585caa67b10918e65778a15a1766d45a263a03f54e45eaf2a6a3`
+- `docs/vault.html` sha256 `f6579d8bba3c1ce04152cc8111f4a8ef04e6998964d62646b8a33d4fd1e47b8c`
+- `docs/deploy.html` sha256 `ddd093adef2ae2d24289711609e7bb864d2ff635df504cf0b2754763f40f37b6`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:
 these pages never ask for it, and they no longer ask for words of any kind.
