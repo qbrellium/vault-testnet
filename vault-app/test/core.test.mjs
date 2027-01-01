@@ -167,4 +167,11 @@ t('sponsored size: ML-DSA-65 fits under the network limit, ML-DSA-87 does not', 
   assert.equal(C.fitsSponsored(64384), true);
   assert.equal(C.fitsSponsored(64385), false);
 });
+t('transport errors are told apart from reverts', () => {
+  assert.equal(C.looksTransport('[-32603] HTTP request failed.\n\nURL: https://sepolia.base.org/\nDetails: Network request failed'), true);
+  assert.equal(C.looksTransport('Failed to fetch'), true);
+  assert.equal(C.looksTransport('[3] execution reverted: HTTP request failed'), false);
+  assert.equal(C.looksTransport('[4001] User rejected the request.'), false);
+  assert.ok(C.FALLBACK_GAS * 12n / 10n > 2_400_000n && C.FALLBACK_GAS * 12n / 10n < 16_000_000n);
+});
 console.log(`\n${n} passed`);

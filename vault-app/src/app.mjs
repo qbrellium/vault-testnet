@@ -35,7 +35,9 @@ async function findWallet(ms = 4000) {
   }
   return null;
 }
-const errText = (e) => (e && (e.code !== undefined ? `[${e.code}] ` : '') + (e.message || String(e))) || 'error';
+// wallets may put the whole request, 145 KB of hex, into an error message: keep the log readable
+const short = (s) => { s = String(s).replace(/Request body:[^\n]*/g, 'Request body: (left out)'); return s.length > 700 ? s.slice(0, 700) + '…' : s; };
+const errText = (e) => (e && (e.code !== undefined ? `[${e.code}] ` : '') + short(e.message || String(e))) || 'error';
 const rpc = (method, params = []) => eth.request({ method, params });
 const call = async (to, data) => rpc('eth_call', [{ to, data: C.toHex(data) }, 'latest']);
 const callU = async (to, data) => BigInt(await call(to, data));
@@ -119,7 +121,13 @@ async function sendTx(label, to, data) {
   await ensureChain();
   const tx = { from: account, to, data: C.toHex(data) };
   say(label + ': estimating gas…');
-  const est = BigInt(await rpc('eth_estimateGas', [tx]));
+  let est;
+  try { est = BigInt(await rpc('eth_estimateGas', [tx])); } catch (e) {
+    // a transport failure on a large request says nothing about the transaction itself: go on with a fixed limit
+    if (data.length < C.LARGE_TX || !C.looksTransport(errText(e))) throw e;
+    est = C.FALLBACK_GAS;
+    say(`${label}: the wallet could not reach its node to estimate gas for ${kb(data.length)} KB of data. Going on with a fixed gas limit. If the wallet fails again at the next step, its connection cannot carry a transaction of this size.`);
+  }
   let gas = (est * 12n) / 10n; if (gas > 16_000_000n) gas = 16_000_000n;
   tx.gas = '0x' + gas.toString(16);
   lastSize = data.length;

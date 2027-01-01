@@ -17,12 +17,16 @@ RPC = os.environ.get("QB_E2E_RPC", "http://127.0.0.1:8570")
 A, B = os.environ.get("QB_E2E_ACCOUNTS", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x70997970C51812dc3A010C7d01b50e0d17dc79C8").split(",")
 OTHER = os.environ.get("QB_E2E_OTHER", "0x000000000000000000000000000000000000E2E7")  # never registered; only read, never sends
 MOCK = """
-window.__sent = []; window.__h = {}; window.__acct = '%(acct)s'; window.__failNext = 0;
+window.__sent = []; window.__h = {}; window.__acct = '%(acct)s'; window.__failNext = 0; window.__estFail = 0;
 window.__emit = (ev, arg) => (window.__h[ev] || []).forEach((f) => f(arg));
 window.ethereum = { isMetaMask: true, on(ev, fn) { (window.__h[ev] = window.__h[ev] || []).push(fn); },
   request: async ({ method, params }) => {
     if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [window.__acct];
     if (method === 'wallet_switchEthereumChain') return null;
+    if (method === 'eth_estimateGas' && window.__estFail && params[0].data.length > 60000) {
+      // what one mobile wallet reported for a large estimate request: a transport error that quotes the whole request
+      window.__estFail--; const e = new Error('HTTP request failed.\\n\\nURL: https://sepolia.base.org/\\nRequest body: ' + JSON.stringify({ method, params }) + '\\n\\nDetails: Network request failed\\nVersion: viem@2.47.6'); e.code = -32603; throw e;
+    }
     if (method === 'eth_sendTransaction') {
       // what a wallet reports when its gas sponsor gives up on a large transaction
       if (window.__failNext) { window.__failNext--; const e = new Error('Gas Station 7702: Sentinel: Relay: transaction failed: FAILED_TIMEOUT'); e.code = -32603; throw e; }
@@ -127,7 +131,11 @@ def run_user(b, acct, level, amount_in, amount_out):
     page.fill("#w-amount", amount_out); page.fill("#w-to", VAULT); page.click("#withdraw"); wait_log(page, "cannot be the vault")
     check(f"[{level}] withdrawing into the vault itself is refused before signing", page.evaluate("window.__sent.length") == n_before)
     page.fill("#w-to", acct)
+    # the wallet cannot carry the large estimate request to its node: the page goes on with a fixed gas limit
+    page.evaluate("window.__estFail = 1")
     page.click("#withdraw"); wait_log(page, "Withdraw (signature valid 5 minutes): done", 300000)
+    last = page.evaluate("window.__sent[window.__sent.length - 1]")
+    check(f"[{level}] wallet fails to estimate gas for the large request: fixed gas limit used, withdrawal still done, log stays short", "Going on with a fixed gas limit" in log(page) and int(last["gas"], 16) == 3600000 and len(log(page)) < 20000)
     left = str(round(float(amount_in) - float(amount_out), 6)).rstrip("0").rstrip(".")
     try: page.wait_for_function("(v) => document.getElementById('st-vault').textContent === v", arg=left, timeout=60000)
     except Exception: pass

@@ -100,6 +100,9 @@ into a website, a chat or a form.
 - Before it hands a transaction to the wallet, the page works out whether a sponsored copy of it would pass the
   network's size limit. For ML-DSA-87 it says so, says how to pay the fee in ETH, and warns an account that
   holds no ETH when it chooses that level.
+- If a wallet cannot carry the large gas-estimate request to its node (a transport error, seen with one mobile
+  wallet), the page goes on with a fixed gas limit instead of stopping. Error messages that quote the whole
+  request are shortened in the log.
 
 ## What has been tested
 
@@ -109,9 +112,9 @@ into a website, a chat or a form.
 | Vault contract, random sequences of deposits, withdrawals and forged withdrawals with real ML-DSA signatures (3 invariants, 8 runs of 30 calls each) | 3 of 3 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 21 of 21 |
-| Vault page in a headless browser, both levels | 68 of 68 |
-| Same checks against the contracts deployed on Base Sepolia, on a local fork | 68 of 68 |
+| Page logic | 22 of 22 |
+| Vault page in a headless browser, both levels | 70 of 70 |
+| Same checks against the contracts deployed on Base Sepolia, on a local fork | 70 of 70 |
 | Deploy page in a headless browser | 16 of 16 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 262 of 262 |
 | Wycheproof ML-DSA verify vectors sent to the deployed verifiers as `eth_call` | level 65: 206 of 206, level 87: 237 of 237 |
@@ -141,8 +144,8 @@ transaction format have not changed since the first hand runs. Gas numbers are i
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `f6579d8bba3c1ce04152cc8111f4a8ef04e6998964d62646b8a33d4fd1e47b8c`
-- `docs/deploy.html` sha256 `ddd093adef2ae2d24289711609e7bb864d2ff635df504cf0b2754763f40f37b6`
+- `docs/vault.html` sha256 `b2bce5113309343d9bffad0865cf522fa4d15133b45233354220a46198b245ed`
+- `docs/deploy.html` sha256 `ff8ae1ff01ef053895c9faac8d4985cfe51385f81755ae2719e7e100df31e7af`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:
 these pages never ask for it, and they no longer ask for words of any kind.

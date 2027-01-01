@@ -1,6 +1,6 @@
 # Qbrellium Vault page (v1, testnet only)
 
-One self-contained HTML file: `dist/qbrellium-vault.html` (73,107 bytes). It talks to `QbVaultV1`
+One self-contained HTML file: `dist/qbrellium-vault.html` (73,750 bytes). It talks to `QbVaultV1`
 through the user's wallet only. Content-Security-Policy blocks every network request of its own; keys and
 backup codes live only in page memory and are never stored. NOT AUDITED.
 
@@ -28,17 +28,17 @@ How to repeat:
 
 ```
 npm install
-ZKNOX_DIR=<ZKNox checkout> npm test   # 21 core tests (key bytes equal the ZKNox signer; calldata equals cast; vault code constant equals the forge artifact)
+ZKNOX_DIR=<ZKNox checkout> npm test   # 22 core tests (key bytes equal the ZKNox signer; calldata equals cast; vault code constant equals the forge artifact)
 npm run build                         # two builds give the same sha256
 # browser end-to-end: anvil --hardfork osaka --chain-id 84532 --port 8570, then
 #   python3 ../vault-deploy/test/e2e.test.py     (deploys everything, prints the vault address)
-#   python3 test/e2e.test.py <vault address>     (68 checks, both levels; the file's header shows how to run them on a fork of Base Sepolia)
+#   python3 test/e2e.test.py <vault address>     (70 checks, both levels; the file's header shows how to run them on a fork of Base Sepolia)
 ```
 
-Results 1 Jan 2027: 21/21 core, 3/3 contract interop, 68/68 browser on a local chain, 68/68 browser against the
+Results 1 Jan 2027: 22/22 core, 3/3 contract interop, 70/70 browser on a local chain, 70/70 browser against the
 contracts deployed on Base Sepolia (local fork, nothing sent to the real network). Transaction data measured
 in the browser test: register 41,604 B (65) / 72,484 B (87); withdraw 41,668 B (65) / 72,548 B (87).
-sha256 `dist/qbrellium-vault.html`: f6579d8bba3c1ce04152cc8111f4a8ef04e6998964d62646b8a33d4fd1e47b8c
+sha256 `dist/qbrellium-vault.html`: b2bce5113309343d9bffad0865cf522fa4d15133b45233354220a46198b245ed
 
 Run by hand on Base Sepolia with two wallets: the MetaMask extension in desktop Chrome (ML-DSA-65 and 87, also
 with the backup-code build of 27 Dec 2026) and MetaMask Mobile (in-app browser, ML-DSA-65, earlier 24-word build).

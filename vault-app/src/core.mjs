@@ -166,6 +166,13 @@ export const TX_SIZE_LIMIT = 131072;
 export const SPONSOR_OVERHEAD = 2304; // measured 1,820 B of wrapping plus room for the transaction envelope
 export const sponsoredSize = (dataLength) => 2 * dataLength + SPONSOR_OVERHEAD;
 export const fitsSponsored = (dataLength) => sponsoredSize(dataLength) <= TX_SIZE_LIMIT;
+// Some wallets fail to carry a large eth_estimateGas request to their node (seen with one mobile wallet, 1 Jan 2027:
+// "HTTP request failed … Network request failed" for a 145 KB request, while the same request answered in under a
+// second when sent to the node directly). That is a transport failure, not a verdict on the transaction, so the page
+// goes on with a fixed limit. Measured gas for ML-DSA transactions is 1.5M to 2.4M; unused gas is not charged.
+export const LARGE_TX = 30000;
+export const FALLBACK_GAS = 3_000_000n;
+export const looksTransport = (text) => /HTTP request failed|Network request failed|Failed to fetch|fetch failed|timed? ?out|ECONN|socket hang/i.test(String(text)) && !/revert/i.test(String(text));
 /** Wallet errors that come from a gas sponsor or relayer rather than from the chain. */
 export const looksSponsored = (text) => /relay|gas station|sponsor|paymaster|FAILED_TIMEOUT/i.test(String(text));
 
