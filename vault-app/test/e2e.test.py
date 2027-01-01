@@ -15,13 +15,19 @@ PAGE = pathlib.Path(__file__).resolve().parent.parent / "dist" / "qbrellium-vaul
 VAULT = sys.argv[1]
 RPC = os.environ.get("QB_E2E_RPC", "http://127.0.0.1:8570")
 A, B = os.environ.get("QB_E2E_ACCOUNTS", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x70997970C51812dc3A010C7d01b50e0d17dc79C8").split(",")
+OTHER = os.environ.get("QB_E2E_OTHER", "0x000000000000000000000000000000000000E2E7")  # never registered; only read, never sends
 MOCK = """
-window.__sent = [];
-window.ethereum = { isMetaMask: true, on() {},
+window.__sent = []; window.__h = {}; window.__acct = '%(acct)s'; window.__failNext = 0;
+window.__emit = (ev, arg) => (window.__h[ev] || []).forEach((f) => f(arg));
+window.ethereum = { isMetaMask: true, on(ev, fn) { (window.__h[ev] = window.__h[ev] || []).push(fn); },
   request: async ({ method, params }) => {
-    if (method === 'eth_requestAccounts' || method === 'eth_accounts') return ['%(acct)s'];
+    if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [window.__acct];
     if (method === 'wallet_switchEthereumChain') return null;
-    if (method === 'eth_sendTransaction') window.__sent.push(params[0]);
+    if (method === 'eth_sendTransaction') {
+      // what a wallet reports when its gas sponsor gives up on a large transaction
+      if (window.__failNext) { window.__failNext--; const e = new Error('Gas Station 7702: Sentinel: Relay: transaction failed: FAILED_TIMEOUT'); e.code = -32603; throw e; }
+      window.__sent.push(params[0]);
+    }
     // the page's CSP blocks fetch (as it should); a real wallet talks to its extension, the mock to Python
     const j = JSON.parse(await window.__rpc(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params || [] })));
     if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; throw e; }
@@ -48,6 +54,7 @@ def run_user(b, acct, level, amount_in, amount_out):
     page.goto(PAGE.as_uri())
     page.click("#connect"); wait_log(page, "Connected")
     page.fill("#vault", VAULT); page.click("#use-vault"); wait_log(page, "Vault loaded")
+    check(f"[{level}] vault code and verifiers recognised as the published build", "match the published build" in log(page) and not page.is_visible("#v-warn"))
     check(f"[{level}] not registered at first, setup shown", page.text_content("#st-level") == "not registered" and page.is_visible("#s-setup"))
     # faucet: one claim works, a second one the same day sends nothing
     check(f"[{level}] faucet shown for the faucet token", page.is_visible("#p-faucet") and page.text_content("#f-amount") == "100")
@@ -78,7 +85,14 @@ def run_user(b, acct, level, amount_in, amount_out):
     page.fill("#retype", " ".join(two)); page.click("#register"); wait_log(page, "group 8, 12 do not match")
     page.fill("#retype", " ".join(groups[:13])); page.click("#register"); wait_log(page, "you typed 52")
     check(f"[{level}] a wrong backup names the wrong groups and sends nothing", page.evaluate("window.__sent.length") == sent0)
+    # the paper is right but the wallet's gas sponsor fails: the code must be off the screen, and a retry needs no typing
+    page.evaluate("window.__failNext = 1")
     page.fill("#retype", "-".join(groups).lower().replace("0", "o")); page.click("#register")
+    wait_log(page, "press the button again, you do not need to type it", 300000)
+    body = page.evaluate("document.body.innerText") + page.input_value("#retype")
+    check(f"[{level}] after a correct check the typed code is gone from the page, also when the registration fails", not page.is_visible("#retype") and page.input_value("#retype") == "" and page.is_visible("#p-checked") and groups[0] not in body.upper().replace("O", "0") and page.evaluate("window.__sent.length") == sent0)
+    check(f"[{level}] a gas-sponsor failure is explained in plain words", "pay the network fee in ETH" in log(page))
+    page.click("#register")
     wait_log(page, f"Register ML-DSA-{level}: done", 300000)
     page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)
     check(f"[{level}] registered on-chain at the chosen level", page.text_content("#st-level") == f"ML-DSA-{level}" and cast_call("levelOf(address)(uint8)", acct) == str(level))
@@ -120,8 +134,64 @@ def run_user(b, acct, level, amount_in, amount_out):
     tx = page.evaluate("window.__sent")
     sizes = [len(t["data"]) // 2 - 1 for t in tx]
     print("    tx data sizes (bytes):", sizes)
+    # the wallet switches account while a key is loaded: the key must go, the page must show the new account
+    page.fill("#w-amount", "1")
+    page.evaluate("(a) => { window.__acct = a; window.__emit('accountsChanged', [a]); }", OTHER)
+    wait_log(page, "The wallet switched to")
+    try: page.wait_for_function("() => document.getElementById('st-level').textContent === 'not registered'", timeout=60000)
+    except Exception: pass
+    check(f"[{level}] wallet switches account: key removed, page follows the new account", page.text_content("#account").lower() == OTHER.lower() and page.text_content("#st-level") == "not registered" and not page.is_visible("#w-ready") and not page.is_visible("#s-withdraw") and page.is_visible("#s-setup") and page.input_value("#w-amount") == "")
+    page.evaluate("(a) => { window.__acct = a; window.__emit('accountsChanged', [a]); }", acct)
+    try: page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)
+    except Exception: pass
+    check(f"[{level}] switching back shows the registered account, with the key not loaded", page.text_content("#st-level") == f"ML-DSA-{level}" and page.is_visible("#w-load") and not page.is_visible("#w-ready") and page.input_value("#w-to").lower() == acct.lower())
+    page.evaluate("window.__emit('accountsChanged', [])")
+    wait_log(page, "The wallet disconnected this site")
+    check(f"[{level}] wallet disconnects: all sections close", not page.is_visible("#s-status") and not page.is_visible("#s-withdraw") and page.text_content("#account") == "-")
     external = [u for u in reqs if not u.startswith("file:")]
     check(f"[{level}] page made no requests other than the mock wallet's", not external, external)
+    ctx.close()
+
+def rpc_raw(method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    return json.loads(urllib.request.urlopen(urllib.request.Request(RPC, data=body, headers={"content-type": "application/json"}), timeout=120).read())["result"]
+
+def open_vault(b, acct, vault):
+    ctx = b.new_context(viewport={"width": 390, "height": 860}); page = ctx.new_page()
+    page.expose_function("__rpc", lambda body: urllib.request.urlopen(urllib.request.Request(RPC, data=body.encode(), headers={"content-type": "application/json"}), timeout=120).read().decode())
+    page.add_init_script(MOCK % {"acct": acct, "rpc": RPC})
+    page.goto(PAGE.as_uri()); page.click("#connect"); wait_log(page, "Connected")
+    page.fill("#vault", vault); page.click("#use-vault"); wait_log(page, "Vault loaded")
+    return ctx, page
+
+def run_trust_cases(b):
+    # these cases rewrite code on the test chain (anvil only) and undo it afterwards
+    snap = rpc_raw("evm_snapshot", [])
+    code = rpc_raw("eth_getCode", [VAULT, "latest"])
+    # 1. the same vault code with one byte changed in its metadata trailer, at another address
+    fake = "0x00000000000000000000000000000000000fa4e1"
+    tail = code[:-10] + ("0" if code[-10] != "0" else "1") + code[-9:]
+    rpc_raw("anvil_setCode", [fake, tail])
+    ctx, page = open_vault(b, OTHER, fake)
+    n0 = page.evaluate("window.__sent.length")
+    check("a contract that is not the published vault code: warning shown, no setup, no deposit", page.is_visible("#v-warn") and not page.is_visible("#s-setup") and not page.is_visible("#s-deposit") and "do not match the published build" in log(page) and page.evaluate("window.__sent.length") == n0)
+    ctx.close()
+    # 2. the published vault code pointing at a verifier whose code was changed
+    v65 = "0x" + rpc_raw("eth_call", [{"to": VAULT, "data": "0x" + subprocess.run(["cast", "sig", "verifier65()"], capture_output=True, text=True).stdout.strip()[2:]}, "latest"])[-40:]
+    rpc_raw("anvil_setCode", [v65, rpc_raw("eth_getCode", [v65, "latest"]) + "00"])
+    ctx, page = open_vault(b, OTHER, VAULT)
+    check("the published vault code with a different verifier behind it: warning shown, no setup", page.is_visible("#v-warn") and not page.is_visible("#s-setup"))
+    ctx.close()
+    rpc_raw("evm_revert", [snap])
+    # 3. the real vault again, from an account that is an EIP-7702 smart account
+    snap = rpc_raw("evm_snapshot", [])
+    rpc_raw("anvil_setCode", [OTHER, "0xef0100" + "7702770277027702770277027702770277027702"])
+    ctx, page = open_vault(b, OTHER, VAULT)
+    check("smart account (EIP-7702): the page says so before a level is chosen, and the vault is still trusted", page.is_visible("#smart-note") and page.is_visible("#s-setup") and not page.is_visible("#v-warn"))
+    ctx.close()
+    rpc_raw("evm_revert", [snap])
+    ctx, page = open_vault(b, OTHER, VAULT)
+    check("ordinary account: no smart-account note", not page.is_visible("#smart-note") and page.is_visible("#s-setup"))
     ctx.close()
 
 NET_MOCK = """
@@ -165,6 +235,7 @@ with sync_playwright() as p:
     run_network_cases(b)
     run_user(b, A, 65, "100", "40")
     run_user(b, B, 87, "60.5", "0.5")
+    run_trust_cases(b)
     for frag, want in ((VAULT, VAULT), ("not-an-address", "")):
         ctx = b.new_context(viewport={"width": 390, "height": 860}); page = ctx.new_page()
         page.expose_function("__rpc", lambda body: urllib.request.urlopen(urllib.request.Request(RPC, data=body.encode(), headers={"content-type": "application/json"}), timeout=120).read().decode())

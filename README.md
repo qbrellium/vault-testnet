@@ -14,13 +14,22 @@ a single-file page to deploy it, and the tests.
 - No mainnet deployment is planned before an external audit.
 - The second signature protects tokens while they are in the vault. After a withdrawal they are protected by the
   receiving wallet's key alone.
-- So far the pages have been run with two wallets only: the MetaMask extension in desktop Chrome (ML-DSA-65 and
-  ML-DSA-87) and MetaMask Mobile (its in-app browser, ML-DSA-65). Other wallets are not confirmed.
-- ML-DSA-87 needs the gas paid directly. A wallet's sponsored gas option timed out for transactions of that size
-  in our tests. In our runs MetaMask selected that option by default, so it had to be changed by hand each time.
-- Those hand runs used the earlier page, which wrote the key backup as 24 words. The page now uses a backup code
-  (see "Backup code" below). The new page has passed the headless-browser tests, also against the deployed contracts
-  on a local fork of Base Sepolia; it has not been run by hand with a real wallet yet.
+- So far the pages have been run by hand with two wallets only: the MetaMask extension in desktop Chrome and
+  MetaMask Mobile (its in-app browser). Other wallets are not confirmed.
+- On desktop both levels went through with the backup-code page (27 Dec 2026): ML-DSA-65 with the wallet's
+  sponsored gas, ML-DSA-87 with the network fee paid in ETH.
+- ML-DSA-87 needs the network fee paid in ETH. A wallet's sponsored gas option timed out for transactions of that
+  size every time we tried. MetaMask selected that option by default, so on desktop it had to be changed by hand
+  for each transaction.
+- ML-DSA-87 has not gone through on MetaMask Mobile. In three attempts the wallet sent the registration through
+  its gas sponsor and it timed out, and we found no way there to pay the fee in ETH instead. On MetaMask Mobile
+  only ML-DSA-65 has gone through, and that run used the earlier 24-word page.
+- This version of the page (1 Jan 2027) adds the checks listed under "What the page checks". It has passed the
+  headless-browser tests, also against the deployed contracts on a local fork of Base Sepolia; it has not been run
+  by hand with a real wallet yet.
+- The test vault's deposit cap (100,000 test tokens until 20 Feb 2027) is shared by everyone and the faucet is
+  open, so anyone can fill the cap. If that happens, deposits stop until a new test vault is deployed;
+  withdrawals keep working.
 - We did not write any cryptography. Key generation and signing use @noble/post-quantum; verification uses ZKNox.
 
 ## Try it
@@ -35,7 +44,7 @@ This address means nothing on any other network. There is no QBRM token.
    network yet, the page asks the wallet to add it and you confirm there.
 2. Open "Try the public test vault". The address is filled in for you; press "Use this vault".
 3. Press "Get test tokens" (100 per address per day, no value).
-4. Choose ML-DSA-65 or ML-DSA-87. The choice is permanent for that account.
+4. Choose ML-DSA-65 or ML-DSA-87. The choice is permanent for that account. On a phone choose ML-DSA-65.
 5. Write the backup code on paper (14 groups of 4 characters), type it back, register, deposit, withdraw.
 
 In our runs MetaMask offered to pay the gas, so no test ETH was needed. That is the wallet's choice and can change.
@@ -72,25 +81,44 @@ node tools/words-to-code.mjs
 It asks for the 24 words on the keyboard and prints the code for the same key. Never type the words or the code
 into a website, a chat or a form.
 
+## What the page checks
+
+- Before it registers a key or deposits, the page compares the contract's code with the vault code built from
+  this repository, and the code of both verifiers with the published verifier builds. If they differ it shows a
+  warning and only lets you withdraw. A link can carry any address after `#`; with this check a look-alike
+  contract behind a crafted link gets no deposit from this page. It is a comparison of code, not an audit.
+- Once the code you type matches your paper, the page takes it off the screen. If the registration then fails,
+  you press the button again without typing the code.
+- If the wallet switches account or disconnects, the page removes the loaded key and follows the wallet.
+- If the account is an EIP-7702 smart account, the page says so before a level is chosen, because wallets then
+  tend to use a gas sponsor.
+
 ## What has been tested
 
 | What | Result |
 |---|---|
 | Vault contract, local | 19 of 19 |
+| Vault contract, random sequences of deposits, withdrawals and forged withdrawals with real ML-DSA signatures (3 invariants, 8 runs of 30 calls each) | 3 of 3 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 17 of 17 |
-| Vault page in a headless browser, both levels | 48 of 48 |
-| Same checks against the contracts deployed on Base Sepolia, on a local fork | 48 of 48 |
-| Deploy page in a headless browser | 15 of 15 |
-| Whole verifier checkout with our tests added (solc 0.8.30) | 259 of 259 |
+| Page logic | 20 of 20 |
+| Vault page in a headless browser, both levels | 64 of 64 |
+| Same checks against the contracts deployed on Base Sepolia, on a local fork | 64 of 64 |
+| Deploy page in a headless browser | 16 of 16 |
+| Whole verifier checkout with our tests added (solc 0.8.30) | 262 of 262 |
+| Wycheproof ML-DSA verify vectors sent to the deployed verifiers as `eth_call` | level 65: 206 of 206, level 87: 237 of 237 |
 | Vault and verifiers on Base Sepolia, both levels, by hand | register, deposit, withdraw done |
-| Public site, MetaMask desktop and MetaMask Mobile, ML-DSA-65 | faucet, register, deposit, withdraw done |
-| Public site, MetaMask desktop, ML-DSA-87, gas paid directly | faucet, register, deposit, withdraw done |
+| Public site, backup-code page, MetaMask desktop, ML-DSA-65, sponsored gas (27 Dec 2026) | faucet, register, deposit, withdraw done |
+| Public site, backup-code page, MetaMask desktop, ML-DSA-87, fee paid in ETH (27 Dec 2026) | faucet, register, deposit, withdraw done |
+| Public site, earlier 24-word page, MetaMask Mobile, ML-DSA-65 | faucet, register, deposit, withdraw done |
+| Public site, MetaMask Mobile, ML-DSA-87 | not through: sponsored gas timed out in 3 attempts |
 
-The faucet token was deployed on Base Sepolia on 22 Dec 2026 and used from both wallets. The runs on the public
-site were done with the earlier 24-word page; the contract and the transaction format have not changed.
-Gas numbers are in `contracts/README.md`.
+The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
+carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their
+length. The scripts are in `contracts/wycheproof/`. Passing these vectors does not replace an audit of the verifier.
+
+The faucet token was deployed on Base Sepolia on 22 Dec 2026 and used from both wallets. The contract and the
+transaction format have not changed since the first hand runs. Gas numbers are in `contracts/README.md`.
 
 ## Layout
 
@@ -104,8 +132,8 @@ Gas numbers are in `contracts/README.md`.
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `15e321168367243e95221c8fa4a04babf49a766afac380737fb8a79235b9130d`
-- `docs/deploy.html` sha256 `7c12370cab6cc1cdbc6c54ea18a93720b88e279fb63361e21d57beab34d476a6`
+- `docs/vault.html` sha256 `cb0cfde69c29a3d8b3dcca844e978f3602506b7f8cf91a96e08a7f722ef8089e`
+- `docs/deploy.html` sha256 `034aad34e6f3585caa67b10918e65778a15a1766d45a263a03f54e45eaf2a6a3`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:
 these pages never ask for it, and they no longer ask for words of any kind.

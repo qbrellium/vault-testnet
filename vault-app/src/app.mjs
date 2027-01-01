@@ -7,8 +7,12 @@ const show = (id, on = true) => { $(id).hidden = !on; };
 
 let eth = null, account = null, vault = null, tokenAddr = null, decimals = 18;
 let faucet = 0n;   // claim amount if the vault's token has an open faucet, else 0
-let draft = null;   // { level, seed, code } during setup, before the backup check
+let draft = null;   // { level, seed, code, checked } during setup; checked = the paper was typed back correctly
 let key = null;     // the account's ML-DSA key once loaded
+let trusted = false; // the vault's code and its verifiers match the published build
+let smart = false;   // the account is an EIP-7702 smart account (wallets then tend to use a gas sponsor)
+const SPONSOR_HINT = ' The wallet sent this through a gas sponsor and it did not go through. In the confirmation window choose to pay the network fee in ETH, then press the button again. If your wallet gives no such choice, ML-DSA-87 cannot be used from it; ML-DSA-65 went through a sponsor in our tests.';
+const why = (e) => errText(e) + (C.looksSponsored(errText(e)) ? SPONSOR_HINT : '');
 
 // ---------- wallet ----------
 const announced = [];
@@ -65,6 +69,7 @@ async function connect() {
     await ensureChain();
   } catch (e) { say('Connect failed: ' + errText(e)); return false; }
   $('account').textContent = account;
+  hookWallet();
   show('s-vault');
   // a link may carry the vault address after '#'. It only fills the box; the user still presses the button
   const fromLink = location.hash.slice(1);
@@ -72,6 +77,34 @@ async function connect() {
   try { const v = localStorage.getItem('qb-vault-v1'); if (v && !$('vault').value) $('vault').value = v; } catch {}
   say('Connected: ' + account);
   return true;
+}
+
+// The wallet, not this page, decides which account is active. Follow it, and never keep a key across accounts.
+let hooked = false;
+function clearSecrets() {
+  key = null; draft = null;
+  for (const id of ['retype', 'w-code', 'w-to', 'w-amount', 'd-amount']) $(id).value = '';
+  $('code').textContent = '';
+  show('w-load'); show('w-ready', false); show('p-code', false); show('p-check', false);
+}
+function hookWallet() {
+  if (hooked || typeof eth.on !== 'function') return;
+  hooked = true;
+  eth.on('accountsChanged', (accs) => {
+    const a = accs && accs[0];
+    if (!account || (a && a.toLowerCase() === account.toLowerCase())) return;
+    clearSecrets();
+    if (!a) {
+      account = null; $('account').textContent = '-';
+      for (const id of ['s-vault', 's-status', 's-setup', 's-deposit', 's-withdraw']) show(id, false);
+      say('The wallet disconnected this site. Press "Connect wallet" to continue.');
+      return;
+    }
+    account = a; $('account').textContent = a;
+    say('The wallet switched to ' + a + '. Keys and codes were removed from this page.');
+    if (vault) refresh().catch((e) => say('Could not read the vault: ' + errText(e)));
+  });
+  eth.on('chainChanged', () => { if (account) say('The wallet changed network. This page only runs on Base Sepolia and will ask to switch back before the next step.'); });
 }
 
 async function sendTx(label, to, data) {
@@ -105,8 +138,10 @@ async function refresh() {
   $('st-level').textContent = level ? 'ML-DSA-' + level : 'not registered';
   $('st-vault').textContent = C.formatAmount(bal, decimals);
   $('st-wallet').textContent = C.formatAmount(tbal, decimals);
-  show('s-setup', !level);
-  show('s-deposit', !!level);
+  try { smart = C.isDelegated(await rpc('eth_getCode', [account, 'latest'])); } catch { smart = false; }
+  show('smart-note', smart && level !== 65);
+  show('s-setup', !level && trusted);
+  show('s-deposit', !!level && trusted);
   show('s-withdraw', !!level);
   if (level && $('w-to').value === '') $('w-to').value = account;
   return level;
@@ -122,6 +157,18 @@ async function useVault() {
     tokenAddr = '0x' + t.slice(-40);
     decimals = Number(await callU(tokenAddr, C.calldata.none('decimals')));
     vault = v;
+    // Is this the vault code published in the repository, with the published verifiers? A link can carry any
+    // address, and a look-alike contract could take a deposit. Without a match this page only lets you withdraw.
+    trusted = false;
+    try {
+      if (C.isPublishedVaultCode(code)) {
+        const v65 = '0x' + (await call(v, C.calldata.none('verifier65'))).slice(-40);
+        const v87 = '0x' + (await call(v, C.calldata.none('verifier87'))).slice(-40);
+        trusted = C.codeHash(await rpc('eth_getCode', [v65, 'latest'])) === C.VERIFIER_CODE_HASH[65]
+          && C.codeHash(await rpc('eth_getCode', [v87, 'latest'])) === C.VERIFIER_CODE_HASH[87];
+      }
+    } catch { trusted = false; }
+    show('v-warn', !trusted);
     // only our test token has claim(); for any other token this call reverts and the faucet stays hidden
     try { faucet = await callU(tokenAddr, C.calldata.none('CLAIM_AMOUNT')); } catch { faucet = 0n; }
     show('p-faucet', faucet > 0n);
@@ -129,7 +176,7 @@ async function useVault() {
     try { localStorage.setItem('qb-vault-v1', v); } catch {}
     show('s-status');
     await refresh();
-    say('Vault loaded.');
+    say(trusted ? 'Vault loaded. Its code and verifiers match the published build.' : 'Vault loaded, but its code or its verifiers do not match the published build. This page will not register or deposit into it.');
   } catch (e) { say('Could not read the vault: ' + errText(e)); }
 }
 
@@ -149,6 +196,7 @@ async function doClaim() {
 
 // ---------- setup: level, backup code, backup check, register ----------
 function startSetup() {
+  if (!trusted) { say('This page does not register a key in a contract it cannot match to the published vault code.'); return; }
   const level = Number(document.querySelector('input[name=level]:checked')?.value);
   if (![65, 87].includes(level)) { say('Choose a level first.'); return; }
   if (!$('permanent').checked) { say('Please confirm that the level and the key are permanent.'); return; }
@@ -159,7 +207,7 @@ function startSetup() {
     const d = document.createElement('div'); d.className = 'w';
     d.textContent = `${i + 1}. ${g}`; box.appendChild(d);
   });
-  show('p-code'); show('p-check', false);
+  show('p-code'); show('p-check', false); show('p-retype'); show('p-checked', false);
   $('wrote').checked = false;
   say(`A new ML-DSA-${level} backup code was created in this page's memory.`);
 }
@@ -174,15 +222,23 @@ function hideCode() {
 
 async function checkAndRegister() {
   if (!draft) { say('Create a backup code first.'); return; }
-  // compare with the code that was shown, group by group, so a copying mistake can be found on the paper
-  const shown = C.codeGroups(draft.code), typed = C.codeGroups($('retype').value);
-  const chars = typed.join('').length;
-  if (chars !== C.CODE_CHARS) { say(`Code check failed: the code has 14 groups of 4 characters (56), you typed ${chars}.`); return; }
-  const wrong = shown.map((g, i) => (g === typed[i] ? 0 : i + 1)).filter(Boolean);
-  if (wrong.length) { say(`Code check failed: group ${wrong.join(', ')} ${wrong.length > 1 ? 'do' : 'does'} not match the code you were shown. Check your paper. If the paper is wrong, press "Create my backup code" again and start over with a new code.`); return; }
-  let seed;
-  try { seed = C.seedFromCode($('retype').value); } catch (e) { say('Code check failed: ' + e.message); return; }
-  if (C.toHex(seed) !== C.toHex(draft.seed)) { say('Code check failed: this is not the code you were shown.'); return; }
+  if (!trusted) { say('This page does not register a key in a contract it cannot match to the published vault code.'); return; }
+  if (!draft.checked) {
+    // compare with the code that was shown, group by group, so a copying mistake can be found on the paper
+    const shown = C.codeGroups(draft.code), typed = C.codeGroups($('retype').value);
+    const chars = typed.join('').length;
+    if (chars !== C.CODE_CHARS) { say(`Code check failed: the code has 14 groups of 4 characters (56), you typed ${chars}.`); return; }
+    const wrong = shown.map((g, i) => (g === typed[i] ? 0 : i + 1)).filter(Boolean);
+    if (wrong.length) { say(`Code check failed: group ${wrong.join(', ')} ${wrong.length > 1 ? 'do' : 'does'} not match the code you were shown. Check your paper. If the paper is wrong, press "Create my backup code" again and start over with a new code.`); return; }
+    let typedSeed;
+    try { typedSeed = C.seedFromCode($('retype').value); } catch (e) { say('Code check failed: ' + e.message); return; }
+    if (C.toHex(typedSeed) !== C.toHex(draft.seed)) { say('Code check failed: this is not the code you were shown.'); return; }
+    // the paper is right: take the code off the screen at once, so that it cannot end up in a screenshot
+    draft.checked = true;
+    $('retype').value = '';
+    show('p-retype', false); show('p-checked');
+  }
+  const seed = draft.seed;
   try {
     say('Code matches. Building your key (this can take a few seconds)…');
     await new Promise((r) => setTimeout(r, 30));
@@ -194,12 +250,13 @@ async function checkAndRegister() {
     key = k; draft = null; $('retype').value = '';
     show('p-check', false); show('w-load', false); show('w-ready');
     await refresh();
-  } catch (e) { say('Register failed: ' + errText(e)); }
+  } catch (e) { say('Register failed: ' + why(e) + (draft && draft.checked ? ' Your code is still in this page: press the button again, you do not need to type it.' : '')); }
 }
 
 // ---------- deposit ----------
 async function doDeposit() {
   try {
+    if (!trusted) throw new Error('this page does not deposit into a contract it cannot match to the published vault code');
     const amount = C.parseAmount($('d-amount').value, decimals);
     if (!$('d-have').checked) throw new Error('confirm that you still have your backup code; without it a deposit can never be withdrawn');
     const inWallet = await callU(tokenAddr, C.calldata.addr('balanceOf', account));
@@ -250,14 +307,12 @@ async function doWithdraw() {
     await sendTx(`Withdraw (signature valid 5 minutes)`, vault, C.calldata.withdraw(to, amount, deadline, key.pk, sig));
     $('w-amount').value = '';
     await refresh();
-  } catch (e) { say('Withdraw failed: ' + errText(e)); }
+  } catch (e) { say('Withdraw failed: ' + why(e)); }
 }
 
 function forget() {
-  key = null; draft = null;
-  for (const id of ['retype', 'w-code']) $(id).value = '';
-  $('code').textContent = '';
-  show('w-load'); show('w-ready', false); show('p-code', false); show('p-check', false);
+  clearSecrets();
+  if (account) $('w-to').value = account;
   say('Key removed from this page. (The browser may still hold copies in memory until the tab is closed.)');
 }
 

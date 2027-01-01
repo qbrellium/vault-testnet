@@ -54,6 +54,8 @@
       <span>In the vault</span><span id="st-vault">-</span>
       <span>In your wallet</span><span id="st-wallet">-</span>
     </div>
+    <p id="smart-note" hidden>This account is a smart account (EIP-7702). Wallets then tend to send transactions through a gas sponsor, and that path did not go through for ML-DSA-87 in our tests. Use ML-DSA-65, or choose to pay the network fee in ETH each time your wallet asks you to confirm.</p>
+    <div class="banner" id="v-warn" hidden>This contract does not match the vault code published in the repository, or its verifiers differ. This page will not register a key or deposit into it. If you already have tokens in it, you can still withdraw them below.</div>
     <div id="p-faucet" hidden>
       <p>This test token has an open faucet: <span id="f-amount">100</span> per address per day. It has no value.</p>
       <button id="claim" class="sec">Get test tokens</button>
@@ -64,7 +66,7 @@
     <h2>3. Set up your ML-DSA key</h2>
     <p><b>Both the level and the key are permanent.</b> There is no key change and no recovery.</p>
     <label class="lvl"><input type="radio" name="level" value="65"> <b>ML-DSA-65</b> (NIST level 3). Smaller transactions, about 1.5M gas per withdrawal in our testnet measurement.</label>
-    <label class="lvl"><input type="radio" name="level" value="87"> <b>ML-DSA-87</b> (NIST level 5). Larger transactions, about 2.4M gas per withdrawal. You must pay the gas yourself: a wallet's sponsored "gas paid by" option failed for this size in our tests.</label>
+    <label class="lvl"><input type="radio" name="level" value="87"> <b>ML-DSA-87</b> (NIST level 5). Larger transactions, about 2.4M gas per withdrawal. You must pay the network fee yourself in ETH: a wallet's sponsored "gas paid by" option failed for this size in our tests. Run with MetaMask on desktop only; on MetaMask Mobile we could not switch the fee away from the sponsor, and it has not gone through.</label>
     <label><input type="checkbox" id="permanent"> I understand the level and the key cannot be changed later.</label>
     <button id="create">Create my backup code</button>
 
@@ -77,8 +79,11 @@
     </div>
 
     <div id="p-check" hidden>
-      <p>Type the code from your paper. The vault only registers your key if it matches, so a copying mistake is caught now, before any deposit.</p>
-      <textarea id="retype" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX XXXX XXXX …"></textarea>
+      <div id="p-retype">
+        <p>Type the code from your paper. The vault only registers your key if it matches, so a copying mistake is caught now, before any deposit. Do not take a screenshot while the code is in this box.</p>
+        <textarea id="retype" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX XXXX XXXX …"></textarea>
+      </div>
+      <p id="p-checked" hidden>Your paper matches the code. It is no longer shown on this page. If the registration does not go through, press the button again: you do not need to type the code again.</p>
       <button id="register">Check the code and register my key</button>
     </div>
   </section>
@@ -94,7 +99,7 @@
   <section id="s-withdraw" hidden>
     <h2>5. Withdraw</h2>
     <div id="w-load">
-      <p>Type your backup code to load your ML-DSA key into this page. The level is read from the vault.</p>
+      <p>Type your backup code to load your ML-DSA key into this page. The level is read from the vault. The box is emptied as soon as the key is loaded; do not take a screenshot while the code is in it.</p>
       <textarea id="w-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX XXXX XXXX …"></textarea>
       <button id="load" class="sec">Load my key</button>
       <p>Is your backup a list of words instead of a code? It is the same key in an older writing. The repository README explains how to convert it on your own machine.</p>

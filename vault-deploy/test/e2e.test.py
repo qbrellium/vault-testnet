@@ -11,7 +11,11 @@ window.ethereum = { isMetaMask: true, on() {},
   request: async ({ method, params }) => {
     if (method === 'eth_requestAccounts' || method === 'eth_accounts') return ['%s'];
     if (method === 'wallet_switchEthereumChain') return null;
-    if (method === 'eth_sendTransaction') window.__sent.push(params[0]);
+    if (method === 'eth_sendTransaction') {
+      window.__n = (window.__n || 0) + 1;
+      if (window.__failAt === window.__n) { const e = new Error('User rejected the request.'); e.code = 4001; throw e; }
+      window.__sent.push(params[0]);
+    }
     const j = JSON.parse(await window.__rpc(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params || [] })));
     if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; throw e; }
     return j.result;
@@ -55,6 +59,18 @@ with sync_playwright() as p:
     st2 = r2["steps"]
     check("second run reuses helper and both verifiers (same addresses, no tx)", all(st2[k].get("reused") and st2[k]["address"] == st[k]["address"] for k in ["helper", "v65", "v87"]))
     check("second run: only token and vault are new (2 tx)", len(s2) == 2 and st2["vault"]["address"] != v, len(s2))
+    # third run: the vault transaction is refused in the wallet, then Deploy is pressed again
+    ctx = b.new_context(); page = ctx.new_page()
+    page.expose_function("__rpc", lambda body: urllib.request.urlopen(urllib.request.Request(RPC, data=body.encode(), headers={"content-type": "application/json"}), timeout=300).read().decode())
+    page.add_init_script(MOCK + "window.__failAt = 2;")
+    page.goto(PAGE.as_uri())
+    page.click("#connect"); page.wait_for_function("() => document.getElementById('log').textContent.includes('Connected')", timeout=30000)
+    page.click("#deploy"); page.wait_for_function("() => document.getElementById('log').textContent.includes('Stopped')", timeout=900000)
+    tok = page.text_content("#a-token")
+    page.click("#deploy"); page.wait_for_function("() => document.getElementById('log').textContent.includes('All done')", timeout=900000)
+    r3 = json.loads(page.input_value("#record")); s3 = page.evaluate("window.__sent")
+    check("a refused vault transaction, then Deploy again: the same token is reused, one more transaction only", len(s3) == 2 and r3["steps"]["token"]["address"] == tok and r3["steps"]["token"].get("reused") and cast("call", r3["steps"]["vault"]["address"], "token()(address)").lower() == tok.lower(), len(s3))
+    ctx.close()
     b.close()
 print(f"\n{sum(res)}/{len(res)} passed")
 print("VAULT", v, "TOKEN", st["token"]["address"])

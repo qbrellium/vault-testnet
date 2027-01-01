@@ -40,6 +40,10 @@ async function ensureChain() {
 const create2 = (salt, initcode) =>
   '0x' + C.toHex(C.keccak(C.concat([Uint8Array.of(0xff), C.fromHex(FACTORY), salt, C.keccak(initcode)]))).slice(-40);
 const randomSalt = () => { const s = new Uint8Array(32); crypto.getRandomValues(s); return s; };
+// one salt per page load for the token and for the vault: pressing Deploy again after a failure continues with the
+// same addresses instead of deploying a second token
+const salts = {};
+const saltFor = (k) => (salts[k] ||= randomSalt());
 const hasCode = async (a) => { const c = await rpc('eth_getCode', [a, 'latest']); return c && c !== '0x'; };
 const codehash = async (a) => C.toHex(C.keccak(C.fromHex(await rpc('eth_getCode', [a, 'latest']))));
 const callAddr = async (to, fn) => '0x' + (await rpc('eth_call', [{ to, data: C.toHex(C.calldata.none(fn)) }, 'latest'])).slice(-40);
@@ -116,10 +120,10 @@ async function deployAll() {
       rec.steps.token = { address: token, reused: true, note: 'existing token given by the user' };
       $('a-token').textContent = token;
     } else {
-      token = await step('token', 'Test token VTEST (no value, open faucet)', C.fromHex(D.token.creation), randomSalt());
+      token = await step('token', 'Test token VTEST (no value, open faucet)', C.fromHex(D.token.creation), saltFor('token'));
     }
     const vaultInit = C.concat([C.fromHex(D.vault.creation), C.addressWord(token), C.addressWord(v65), C.addressWord(v87), C.word(CAP), C.word(CAP_DURATION)]);
-    const vault = await step('vault', 'QbVaultV1', vaultInit, randomSalt());
+    const vault = await step('vault', 'QbVaultV1', vaultInit, saltFor('vault'));
     const checks = [['token', token], ['verifier65', v65], ['verifier87', v87]];
     for (const [fn, want] of checks) {
       if ((await callAddr(vault, fn)).toLowerCase() !== want.toLowerCase()) throw new Error(`vault.${fn}() does not match`);

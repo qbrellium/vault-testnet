@@ -28,16 +28,18 @@
   <h2>Public test vault</h2>
   <p class="addr">0x7999f9ae9ffdaeed174342a57a232df2dc23a402</p>
   <div class="warn">Base Sepolia testnet only. This address means nothing on any other network. There is no QBRM token.</div>
-  <p class="dim">On a phone, open this page in the browser inside your wallet app. In our runs MetaMask offered to pay the gas, so no test ETH was needed. That is the wallet's choice and can change.</p>
+  <p class="dim">On a phone, open this page in the browser inside your wallet app. On a phone choose ML-DSA-65. In our runs MetaMask offered to pay the gas, so no test ETH was needed. That is the wallet's choice and can change.</p>
 
   <h2>Limits</h2>
   <ul>
     <li>The ML-DSA verifier is ZKNox code. It is experimental and has not been audited.</li>
     <li>No key change and no key recovery. Lose the backup code of your ML-DSA key and the deposit stays in the vault for good.</li>
     <li>No mainnet before an external audit.</li>
-    <li>Run so far with two wallets only: the MetaMask extension in desktop Chrome (ML-DSA-65 and ML-DSA-87) and MetaMask Mobile (its in-app browser, ML-DSA-65). Other wallets are not confirmed.</li>
-    <li>ML-DSA-87 needs the gas paid directly. A wallet's sponsored gas option timed out for transactions of that size in our tests. In our runs MetaMask selected that option by default, so it had to be changed by hand.</li>
-    <li>The vault page now backs your key up as a code of 14 short groups, not as 24 words. This version has passed our headless-browser tests; it has not been run by hand on Base Sepolia yet.</li>
+    <li>Run by hand so far with two wallets only: the MetaMask extension in desktop Chrome (ML-DSA-65 and ML-DSA-87) and MetaMask Mobile (its in-app browser, ML-DSA-65). Other wallets are not confirmed.</li>
+    <li>ML-DSA-87 needs the network fee paid in ETH. A wallet's sponsored gas option timed out for transactions of that size every time we tried. On desktop MetaMask selected that option by default and it had to be changed by hand. On MetaMask Mobile ML-DSA-87 has not gone through: three attempts went to the gas sponsor and timed out.</li>
+    <li>Before it registers a key or deposits, the vault page compares the contract's code and its two verifiers with the builds published in the repository. That is a comparison of code, not an audit.</li>
+    <li>This version of the vault page (1 Jan 2027) has passed our headless-browser tests; it has not been run by hand on Base Sepolia yet.</li>
+    <li>The test vault's deposit cap is shared by everyone and the faucet is open, so anyone can fill the cap. Deposits then stop until a new test vault is deployed; withdrawals keep working.</li>
   </ul>
 
   <h2>Stay safe</h2>

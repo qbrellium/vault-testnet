@@ -121,4 +121,34 @@ t('calldata matches cast for register, withdraw, deposit, approve', () => {
   assert.equal(C.toHex(C.calldata.deposit(12n)), cast('deposit(uint256)', '12'));
   assert.equal(C.toHex(C.calldata.approve(v, 3n)), cast('approve(address,uint256)', v, '3'));
 });
+t('published vault code: the deployed runtime matches, a changed byte or another contract does not', () => {
+  // eth_getCode of the Base Sepolia test vault, with the constructor's immutables zeroed
+  const code = fs.readFileSync(new URL('./vault-runtime.hex', import.meta.url), 'utf8').trim();
+  assert.equal(C.isPublishedVaultCode(code), true);
+  const b = C.fromHex(code);
+  const other = Uint8Array.from(b); other.fill(0xab, C.VAULT_CODE.immutables[0], C.VAULT_CODE.immutables[0] + 32);
+  assert.equal(C.isPublishedVaultCode(C.toHex(other)), true, 'immutables differ per deployment and must not matter');
+  const flipped = Uint8Array.from(b); flipped[100] ^= 1;
+  assert.equal(C.isPublishedVaultCode(C.toHex(flipped)), false);
+  const meta = Uint8Array.from(b); meta[meta.length - 5] ^= 1;
+  assert.equal(C.isPublishedVaultCode(C.toHex(meta)), false);
+  for (const bad of ['0x', '0x60806040', 'zz', C.toHex(b.slice(1))]) assert.equal(C.isPublishedVaultCode(bad), false);
+});
+t('published vault code: the constant equals the build artifact of this repository', () => {
+  const art = (process.env.ZKNOX_DIR || '../../ETHDILITHIUM') + '/out/QbVaultV1.sol/QbVaultV1.json';
+  const a = JSON.parse(fs.readFileSync(art, 'utf8')).deployedBytecode;
+  const ranges = Object.values(a.immutableReferences).flat();
+  assert.deepEqual(ranges.map((r) => r.start).sort((x, y) => x - y), C.VAULT_CODE.immutables);
+  assert.ok(ranges.every((r) => r.length === 32));
+  assert.equal(C.fromHex(a.object).length, C.VAULT_CODE.length);
+  assert.equal(C.isPublishedVaultCode(a.object), true);
+});
+t('smart-account and sponsor detection', () => {
+  assert.equal(C.isDelegated('0xef0100' + '7702770277027702770277027702770277027702'), true);
+  for (const c of ['0x', '0xef0100', '0x6080', '0xef0100' + '00'.repeat(21)]) assert.equal(C.isDelegated(c), false);
+  assert.equal(C.looksSponsored('[-32603] Gas Station 7702: Sentinel: Relay: FAILED_TIMEOUT'), true);
+  assert.equal(C.looksSponsored('[4001] User rejected the request.'), false);
+  assert.equal(C.looksSponsored('execution reverted'), false);
+  assert.equal(C.codeHash('0x'), '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+});
 console.log(`\n${n} passed`);

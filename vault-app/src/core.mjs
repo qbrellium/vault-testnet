@@ -133,6 +133,33 @@ export function checkDeadline(deadline, nowS) {
   return d;
 }
 
+// ---------- is this the published vault code? ----------
+// Runtime code of QbVaultV1 as built from this repository (solc 0.8.30). The twelve 32-byte ranges hold the
+// constructor's immutables (token, the two verifiers, the cap and its end); they differ per deployment and are
+// zeroed before hashing. The verifier hashes are the runtime code of the ZKNox verifiers deployed through the
+// deterministic deployment proxy; they are the same on every chain.
+export const VAULT_CODE = {
+  length: 6286,
+  immutables: [450, 560, 706, 1037, 1083, 1633, 2430, 2790, 3587, 3799, 5455, 5953],
+  hash: '0x071507d71e158c4d54a99641525a446b2449ae8d951ccc28960945490d7e131c',
+};
+export const VERIFIER_CODE_HASH = {
+  65: '0x212893c6edf36c3d556dbf8a15b7de1779668b00368012a731f676ee87e0498a',
+  87: '0x73f3399db8a65cdc3b3abce8fb485a8d32d28d507736139914f8fc946f0baf35',
+};
+export const codeHash = (codeHex) => toHex(keccak(fromHex(codeHex)));
+export function isPublishedVaultCode(codeHex) {
+  let b;
+  try { b = fromHex(codeHex); } catch { return false; }
+  if (b.length !== VAULT_CODE.length) return false;
+  for (const s of VAULT_CODE.immutables) b.fill(0, s, s + 32);
+  return toHex(keccak(b)) === VAULT_CODE.hash;
+}
+/** EIP-7702: an account whose code is 0xef0100 + address has delegated to a smart-account contract. */
+export const isDelegated = (codeHex) => /^0xef0100[0-9a-f]{40}$/i.test(String(codeHex).trim());
+/** Wallet errors that come from a gas sponsor or relayer rather than from the chain. */
+export const looksSponsored = (text) => /relay|gas station|sponsor|paymaster|FAILED_TIMEOUT/i.test(String(text));
+
 // ---------- calldata ----------
 export const selector = (sig) => keccak(utf8(sig)).slice(0, 4);
 const dyn = (b) => concat([word(b.length), padded(b)]);
