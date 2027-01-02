@@ -31,12 +31,14 @@ a single-file page to deploy it, and the tests.
   could not be switched off on the two phones we tried. With MetaMask Mobile use ML-DSA-65: it has gone through
   there, in a run that used the earlier 24-word page.
 - On Rabby Mobile the full ML-DSA-65 cycle went through as plain transactions paid in ETH, without a sponsor
-  (1 and 2 Jan 2027, backup-code page). ML-DSA-87 did not: the wallet failed twice to carry the gas-estimate
-  request to its node, and when the estimate did succeed it never sent the 72 KB transaction. We have not isolated
-  why. One thing the numbers do say: the data of an ML-DSA-87 transaction alone costs 2,355,370 gas (measured), and
-  in Rabby Mobile's published code (read 2 Jan 2027) the confirmation for a custom network ignores the page's gas
-  limit and falls back to 2,000,000 when its own estimate fails. With that limit ML-DSA-65 fits and ML-DSA-87
-  cannot be sent. So ML-DSA-87 has not gone through on any phone yet.
+  (1 and 2 Jan 2027, backup-code page). ML-DSA-87 did not go through there. In a clean retry on 2 Jan the wallet's
+  confirmation appeared with the fee (about 2.4M gas) and then stopped responding: for five minutes neither Sign
+  nor Cancel nor the settings row reacted, and nothing was sent. That screen prints the whole transaction, about
+  145,000 hex characters for ML-DSA-87; it handled the 83,000 of ML-DSA-65. Earlier attempts failed differently:
+  twice the wallet's gas-estimate request did not reach the node, and once the wallet did not know the network
+  yet. Also, in Rabby Mobile's published code (read 2 Jan 2027) the confirmation for a custom network ignores the
+  page's gas limit and falls back to 2,000,000 when its own estimate fails, while the data of an ML-DSA-87
+  transaction alone costs 2,355,370 gas (measured). So ML-DSA-87 has not gone through on any phone yet.
 - This version of the page (1 Jan 2027) adds the checks listed under "What the page checks". It has passed the
   headless-browser tests, also against the deployed contracts on a local fork of Base Sepolia; it has not been run
   by hand with a real wallet yet.
@@ -135,7 +137,7 @@ into a website, a chat or a form.
 | Transaction size limit of Base Sepolia, probed with unfunded transactions (1 Jan 2027) | accepted at 131,068 bytes, refused at 131,118 bytes: "oversized data … limit 131072" |
 | Public site, MetaMask Mobile, ML-DSA-87 | not through in 3 attempts: the sponsored transaction would be above that limit |
 | Public site, backup-code page, Rabby Mobile (Android), ML-DSA-65, fee paid in ETH (1 and 2 Jan 2027) | faucet, register, deposit, withdraw done |
-| Public site, Rabby Mobile (Android), ML-DSA-87 | not through: the wallet never sent the transaction; cause not isolated |
+| Public site, Rabby Mobile (Android), ML-DSA-87 (2 Jan 2027) | not through: the wallet's confirmation screen stopped responding; nothing was sent |
 
 The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
 carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their
