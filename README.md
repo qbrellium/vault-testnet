@@ -14,8 +14,9 @@ a single-file page to deploy it, and the tests.
 - No mainnet deployment is planned before an external audit.
 - The second signature protects tokens while they are in the vault. After a withdrawal they are protected by the
   receiving wallet's key alone.
-- So far the pages have been run by hand with two wallets only: the MetaMask extension in desktop Chrome and
-  MetaMask Mobile (its in-app browser). Other wallets are not confirmed.
+- So far the pages have been run by hand with three wallets only: the MetaMask extension in desktop Chrome,
+  MetaMask Mobile (its in-app browser) and Rabby Mobile on Android (its in-app browser). Other wallets are not
+  confirmed.
 - On desktop both levels went through with the backup-code page (27 Dec 2026): ML-DSA-65 with the wallet's
   sponsored gas, ML-DSA-87 with the network fee paid in ETH.
 - ML-DSA-87 needs the network fee paid in ETH. MetaMask's gas sponsor relays a call wrapped so that the call data
@@ -29,6 +30,10 @@ a single-file page to deploy it, and the tests.
   the transaction simulation; in the current app that is governed by the "Basic functionality" setting, which
   could not be switched off on the two phones we tried. With MetaMask Mobile use ML-DSA-65: it has gone through
   there, in a run that used the earlier 24-word page.
+- On Rabby Mobile the full ML-DSA-65 cycle went through as plain transactions paid in ETH, without a sponsor
+  (1 and 2 Jan 2027, backup-code page). ML-DSA-87 did not: the wallet failed twice to carry the gas-estimate
+  request to its node, and when the estimate did succeed it never sent the 72 KB transaction. We have not isolated
+  why. So ML-DSA-87 has not gone through on any phone yet.
 - This version of the page (1 Jan 2027) adds the checks listed under "What the page checks". It has passed the
   headless-browser tests, also against the deployed contracts on a local fork of Base Sepolia; it has not been run
   by hand with a real wallet yet.
@@ -124,6 +129,8 @@ into a website, a chat or a form.
 | Public site, earlier 24-word page, MetaMask Mobile, ML-DSA-65 | faucet, register, deposit, withdraw done |
 | Transaction size limit of Base Sepolia, probed with unfunded transactions (1 Jan 2027) | accepted at 131,068 bytes, refused at 131,118 bytes: "oversized data … limit 131072" |
 | Public site, MetaMask Mobile, ML-DSA-87 | not through in 3 attempts: the sponsored transaction would be above that limit |
+| Public site, backup-code page, Rabby Mobile (Android), ML-DSA-65, fee paid in ETH (1 and 2 Jan 2027) | faucet, register, deposit, withdraw done |
+| Public site, Rabby Mobile (Android), ML-DSA-87 | not through: the wallet never sent the transaction; cause not isolated |
 
 The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
 carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their

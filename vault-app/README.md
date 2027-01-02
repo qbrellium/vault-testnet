@@ -45,7 +45,9 @@ with the backup-code build of 27 Dec 2026) and MetaMask Mobile (in-app browser, 
 ML-DSA-87 has not gone through on MetaMask Mobile: three attempts went to the wallet's gas sponsor, whose
 transaction would be above the network's size limit (`TX_SIZE_LIMIT` and `sponsoredSize` in `src/core.mjs`; the
 numbers are in `contracts/README.md`). This
-build (1 Jan 2027) has not been run by hand yet. Other wallets are not confirmed.
+build (1 Jan 2027) has not been run by hand yet. Rabby Mobile on Android ran the full ML-DSA-65 cycle with the
+backup-code build of 27 Dec 2026, paying the fee in ETH; it never sent the ML-DSA-87 transaction. Other wallets
+are not confirmed.
 
 The page also follows the wallet: on `accountsChanged` it removes the loaded key and shows the new account. It
 reads the account's code and, for an EIP-7702 smart account, says that wallets then tend to use a gas sponsor.
