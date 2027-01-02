@@ -14,6 +14,12 @@ a single-file page to deploy it, and the tests.
 - No mainnet deployment is planned before an external audit.
 - The second signature protects tokens while they are in the vault. After a withdrawal they are protected by the
   receiving wallet's key alone.
+- A withdrawal sent with too little gas fails as a whole and can be sent again with the same signature until its
+  deadline; the gas of the failed transaction is still charged. In part of that range the contract reports
+  `BadSignature` for a valid signature, because it cannot tell a verifier that ran out of gas from one that
+  answered no. Numbers are in `contracts/README.md`.
+- The vault is written for a plain token. A token that answers `true` without moving anything would not be
+  detected on withdrawal; that case is kept as a test.
 - So far the pages have been run by hand with four wallets only: the MetaMask extension and the Rabby extension
   in desktop Chrome, MetaMask Mobile (its in-app browser) and Rabby Mobile on Android (its in-app browser). Other
   wallets are not confirmed.
@@ -143,6 +149,8 @@ into a website, a chat or a form.
 | Public site, backup-code page, Rabby Mobile (Android), ML-DSA-65, fee paid in ETH (1 and 2 Jan 2027) | faucet, register, deposit, withdraw done |
 | Public site, Rabby Mobile (Android), ML-DSA-87 (2 Jan 2027) | not through: the wallet's confirmation screen stopped responding; nothing was sent |
 | Public site, current page, Rabby extension in desktop Chrome, ML-DSA-87, fee paid in ETH (2 Jan 2027) | faucet, register, deposit, withdraw done |
+| Withdrawal while the token refuses the transfer (reverts, or returns `false`), both levels, local tests (2 Jan 2027) | reverts as a whole: balance and vault nonce unchanged, and the same signature goes through afterwards |
+| One valid withdrawal sent with too little gas: local sweeps, and real transactions against the deployed vault's code on a local copy of Base Sepolia (2 Jan 2027) | every one either completed in full or changed nothing |
 
 The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
 carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their
