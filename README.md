@@ -14,11 +14,15 @@ a single-file page to deploy it, and the tests.
 - No mainnet deployment is planned before an external audit.
 - The second signature protects tokens while they are in the vault. After a withdrawal they are protected by the
   receiving wallet's key alone.
-- So far the pages have been run by hand with three wallets only: the MetaMask extension in desktop Chrome,
-  MetaMask Mobile (its in-app browser) and Rabby Mobile on Android (its in-app browser). Other wallets are not
-  confirmed.
+- So far the pages have been run by hand with four wallets only: the MetaMask extension and the Rabby extension
+  in desktop Chrome, MetaMask Mobile (its in-app browser) and Rabby Mobile on Android (its in-app browser). Other
+  wallets are not confirmed.
 - On desktop both levels went through with the backup-code page (27 Dec 2026): ML-DSA-65 with the wallet's
   sponsored gas, ML-DSA-87 with the network fee paid in ETH.
+- With the Rabby extension in desktop Chrome the full ML-DSA-87 cycle went through as plain transactions paid in
+  ETH, without a sponsor (2 Jan 2027, current page): the registration carried 72,484 bytes and used 2,376,704 gas,
+  the withdrawal carried 72,548 bytes and used 2,371,655 gas. The wallet set the gas limit itself, at about 3.59M.
+  ML-DSA-65 has not been run in that wallet.
 - ML-DSA-87 needs the network fee paid in ETH. MetaMask's gas sponsor relays a call wrapped so that the call data
   appears twice: an ML-DSA-65 registration that the page sent as 41,604 bytes is 85,028 bytes on-chain. An
   ML-DSA-87 transaction (72,484 bytes) would become about 146,800 bytes, and Base Sepolia refuses any transaction
@@ -138,6 +142,7 @@ into a website, a chat or a form.
 | Public site, MetaMask Mobile, ML-DSA-87 | not through in 3 attempts: the sponsored transaction would be above that limit |
 | Public site, backup-code page, Rabby Mobile (Android), ML-DSA-65, fee paid in ETH (1 and 2 Jan 2027) | faucet, register, deposit, withdraw done |
 | Public site, Rabby Mobile (Android), ML-DSA-87 (2 Jan 2027) | not through: the wallet's confirmation screen stopped responding; nothing was sent |
+| Public site, current page, Rabby extension in desktop Chrome, ML-DSA-87, fee paid in ETH (2 Jan 2027) | faucet, register, deposit, withdraw done |
 
 The Wycheproof vectors are from C2SP/wycheproof at commit `cb2308fa`, run on 26 Dec 2026. Four vectors per level
 carry a public key of the wrong length and cannot be sent to the verifier; the vault refuses such keys by their
