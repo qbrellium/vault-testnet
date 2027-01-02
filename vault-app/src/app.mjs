@@ -17,10 +17,12 @@ const PAY_ETH = ' Pay the network fee in ETH from this account. MetaMask on desk
 // explains a wallet error; size is the call data length of the transaction that failed, if known
 const why = (e, size) => {
   const t = errText(e);
+  if (C.looksLowGas(t) && lastFloor) return t + ` The wallet sent this with a gas limit below what the data alone costs. This transaction needs at least ${lastFloor.toLocaleString('en-US')} gas, and this page asked for ${lastGas.toLocaleString('en-US')}. Some wallets fall back to a fixed 2,000,000 when their own estimate fails. In the wallet's confirmation, open the advanced settings, set the gas limit to ${lastGas.toLocaleString('en-US')}, and confirm again.`;
   if (!C.looksSponsored(t)) return t;
   return t + ' The wallet sent this through its gas sponsor and it did not go through. ' + (size && !C.fitsSponsored(size) ? TOO_LARGE(size) : '') + PAY_ETH + ' Then press the button again.';
 };
 let lastSize = 0; // call data length of the last transaction handed to the wallet
+let lastFloor = 0, lastGas = 0; // its least possible gas, and the gas limit this page asked for
 
 // ---------- wallet ----------
 const announced = [];
@@ -130,7 +132,7 @@ async function sendTx(label, to, data) {
   }
   let gas = (est * 12n) / 10n; if (gas > 16_000_000n) gas = 16_000_000n;
   tx.gas = '0x' + gas.toString(16);
-  lastSize = data.length;
+  lastSize = data.length; lastFloor = C.floorGas(data); lastGas = Number(gas);
   if (!C.fitsSponsored(data.length)) say(`${label}: ${TOO_LARGE(data.length)}${PAY_ETH}`);
   say(`${label}: confirm in your wallet (${kb(data.length)} KB of data)…`);
   const hash = await rpc('eth_sendTransaction', [tx]);

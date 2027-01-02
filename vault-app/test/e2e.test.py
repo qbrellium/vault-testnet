@@ -17,7 +17,7 @@ RPC = os.environ.get("QB_E2E_RPC", "http://127.0.0.1:8570")
 A, B = os.environ.get("QB_E2E_ACCOUNTS", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x70997970C51812dc3A010C7d01b50e0d17dc79C8").split(",")
 OTHER = os.environ.get("QB_E2E_OTHER", "0x000000000000000000000000000000000000E2E7")  # never registered; only read, never sends
 MOCK = """
-window.__sent = []; window.__h = {}; window.__acct = '%(acct)s'; window.__failNext = 0; window.__estFail = 0;
+window.__sent = []; window.__h = {}; window.__acct = '%(acct)s'; window.__failNext = 0; window.__estFail = 0; window.__lowGas = 0;
 window.__emit = (ev, arg) => (window.__h[ev] || []).forEach((f) => f(arg));
 window.ethereum = { isMetaMask: true, on(ev, fn) { (window.__h[ev] = window.__h[ev] || []).push(fn); },
   request: async ({ method, params }) => {
@@ -29,6 +29,8 @@ window.ethereum = { isMetaMask: true, on(ev, fn) { (window.__h[ev] = window.__h[
     }
     if (method === 'eth_sendTransaction') {
       // what a wallet reports when its gas sponsor gives up on a large transaction
+      // what a node answers when the wallet replaced the page's gas limit with one below the data's floor cost
+      if (window.__lowGas) { window.__lowGas--; const e = new Error('intrinsic gas too low'); e.code = -32000; throw e; }
       if (window.__failNext) { window.__failNext--; const e = new Error('Gas Station 7702: Sentinel: Relay: transaction failed: FAILED_TIMEOUT'); e.code = -32603; throw e; }
       window.__sent.push(params[0]);
     }
@@ -97,6 +99,9 @@ def run_user(b, acct, level, amount_in, amount_out):
     check(f"[{level}] after a correct check the typed code is gone from the page, also when the registration fails", not page.is_visible("#retype") and page.input_value("#retype") == "" and page.is_visible("#p-checked") and groups[0] not in body.upper().replace("O", "0") and page.evaluate("window.__sent.length") == sent0)
     check(f"[{level}] a gas-sponsor failure is explained in plain words", "Pay the network fee in ETH" in log(page) and "Then press the button again" in log(page))
     check(f"[{level}] size limit: {'told before sending that a sponsor cannot carry this transaction' if level == 87 else 'no size warning at this level'}", ("can never be included" in log(page)) == (level == 87) and ("131" not in log(page) if level == 65 else "128.0 KB per transaction" in log(page)))
+    page.evaluate("window.__lowGas = 1")
+    page.click("#register"); wait_log(page, "set the gas limit to", 300000)
+    check(f"[{level}] wallet sends with too little gas: the page names the least gas and the limit to set", "needs at least" in log(page) and "intrinsic gas too low" in log(page) and page.evaluate("window.__sent.length") == sent0)
     page.click("#register")
     wait_log(page, f"Register ML-DSA-{level}: done", 300000)
     page.wait_for_function("(l) => document.getElementById('st-level').textContent === 'ML-DSA-' + l", arg=str(level), timeout=60000)

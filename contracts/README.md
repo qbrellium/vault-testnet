@@ -58,6 +58,12 @@ relayed ML-DSA-65 registration: 85,028 B = 2 x 41,604 B + 1,820 B. For ML-DSA-87
 transactions, a 131,068 B transaction got "insufficient funds" (size accepted) and a 131,118 B one got "oversized
 data: transaction size 131118, limit 131072". Sent directly, an ML-DSA-87 transaction is about 72.6 KB and fits.
 
+Least gas: since EIP-7623 a transaction cannot be sent with less gas than its call data costs at 10 gas per token
+(a zero byte is one token, any other byte four), plus 21,000. Measured on real transactions: ML-DSA-65 register
+1,364,070 and withdraw 1,366,000; ML-DSA-87 register 2,355,370. On Base Sepolia an ML-DSA-87 registration offered
+with a gas limit of 2,000,000 or 2,300,000 is answered "intrinsic gas too low". A wallet that replaces the page's
+gas limit with a fixed 2,000,000 can therefore send ML-DSA-65 and not ML-DSA-87.
+
 ## Wycheproof vectors against a deployed verifier
 
 `wycheproof/qb-wyche.mjs` turns the ML-DSA verify vectors of C2SP/wycheproof into calls of `verify(pk, m, sig, ctx)`;

@@ -33,7 +33,10 @@ a single-file page to deploy it, and the tests.
 - On Rabby Mobile the full ML-DSA-65 cycle went through as plain transactions paid in ETH, without a sponsor
   (1 and 2 Jan 2027, backup-code page). ML-DSA-87 did not: the wallet failed twice to carry the gas-estimate
   request to its node, and when the estimate did succeed it never sent the 72 KB transaction. We have not isolated
-  why. So ML-DSA-87 has not gone through on any phone yet.
+  why. One thing the numbers do say: the data of an ML-DSA-87 transaction alone costs 2,355,370 gas (measured), and
+  in Rabby Mobile's published code (read 2 Jan 2027) the confirmation for a custom network ignores the page's gas
+  limit and falls back to 2,000,000 when its own estimate fails. With that limit ML-DSA-65 fits and ML-DSA-87
+  cannot be sent. So ML-DSA-87 has not gone through on any phone yet.
 - This version of the page (1 Jan 2027) adds the checks listed under "What the page checks". It has passed the
   headless-browser tests, also against the deployed contracts on a local fork of Base Sepolia; it has not been run
   by hand with a real wallet yet.
@@ -108,6 +111,8 @@ into a website, a chat or a form.
 - If a wallet cannot carry the large gas-estimate request to its node (a transport error, seen with one mobile
   wallet), the page goes on with a fixed gas limit instead of stopping. Error messages that quote the whole
   request are shortened in the log.
+- If the node refuses a transaction because the wallet sent it with too little gas, the page says how much gas
+  the data alone needs and which gas limit to set in the wallet.
 
 ## What has been tested
 
@@ -117,9 +122,9 @@ into a website, a chat or a form.
 | Vault contract, random sequences of deposits, withdrawals and forged withdrawals with real ML-DSA signatures (3 invariants, 8 runs of 30 calls each) | 3 of 3 |
 | Faucet token, local | 8 of 8 |
 | Page code against the contract, local | 3 of 3 |
-| Page logic | 22 of 22 |
-| Vault page in a headless browser, both levels | 70 of 70 |
-| Same checks against the contracts deployed on Base Sepolia, on a local fork | 70 of 70 |
+| Page logic | 23 of 23 |
+| Vault page in a headless browser, both levels | 72 of 72 |
+| Same checks against the contracts deployed on Base Sepolia, on a local fork | 72 of 72 |
 | Deploy page in a headless browser | 16 of 16 |
 | Whole verifier checkout with our tests added (solc 0.8.30) | 262 of 262 |
 | Wycheproof ML-DSA verify vectors sent to the deployed verifiers as `eth_call` | level 65: 206 of 206, level 87: 237 of 237 |
@@ -151,8 +156,8 @@ transaction format have not changed since the first hand runs. Gas numbers are i
 
 `node build.mjs` in `vault-app` and in `vault-deploy` gives the same bytes every time.
 
-- `docs/vault.html` sha256 `b2bce5113309343d9bffad0865cf522fa4d15133b45233354220a46198b245ed`
-- `docs/deploy.html` sha256 `ff8ae1ff01ef053895c9faac8d4985cfe51385f81755ae2719e7e100df31e7af`
+- `docs/vault.html` sha256 `a196642818f9c336a5ab5d5f8139b4b898537af1de9f565324c87dae7d5f4338`
+- `docs/deploy.html` sha256 `a9bbe6fb6a370ba24964fa55075369f65038a22135b43377eb926be2a05f91d4`
 
 Check the hash of any copy before you use it. Pages that ask for your wallet's own seed phrase are not ours:
 these pages never ask for it, and they no longer ask for words of any kind.

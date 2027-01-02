@@ -174,4 +174,15 @@ t('transport errors are told apart from reverts', () => {
   assert.equal(C.looksTransport('[4001] User rejected the request.'), false);
   assert.ok(C.FALLBACK_GAS * 12n / 10n > 2_400_000n && C.FALLBACK_GAS * 12n / 10n < 16_000_000n);
 });
+t('floor gas: what the call data alone costs', () => {
+  assert.equal(C.floorGas(new Uint8Array(0)), 21000);
+  assert.equal(C.floorGas(new Uint8Array(100)), 21000 + 1000);
+  assert.equal(C.floorGas(new Uint8Array(100).fill(7)), 21000 + 4000);
+  // measured on Base Sepolia: an ML-DSA-87 registration with 18,833 zero and 53,651 other bytes has a floor of 2,355,370
+  const d = new Uint8Array(72484).fill(1); d.fill(0, 0, 18833);
+  assert.equal(C.floorGas(d), 2355370);
+  assert.ok(C.floorGas(d) > 2000000, 'a fixed 2,000,000 gas limit can never carry ML-DSA-87');
+  assert.equal(C.looksLowGas('[-32000] intrinsic gas too low'), true);
+  assert.equal(C.looksLowGas('execution reverted'), false);
+});
 console.log(`\n${n} passed`);

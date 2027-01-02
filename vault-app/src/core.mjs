@@ -173,6 +173,13 @@ export const fitsSponsored = (dataLength) => sponsoredSize(dataLength) <= TX_SIZ
 export const LARGE_TX = 30000;
 export const FALLBACK_GAS = 3_000_000n;
 export const looksTransport = (text) => /HTTP request failed|Network request failed|Failed to fetch|fetch failed|timed? ?out|ECONN|socket hang/i.test(String(text)) && !/revert/i.test(String(text));
+// EIP-7623: the least gas a transaction can be sent with, from its call data alone (10 gas per token; a zero byte
+// is one token, any other byte four). For an ML-DSA-87 transaction that is about 2.36M gas, for ML-DSA-65 about
+// 1.37M. A wallet that ignores the page's gas limit and falls back to a fixed 2,000,000 when its own estimate
+// fails (read in one mobile wallet's code, 2 Jan 2027) therefore sends ML-DSA-65 fine and ML-DSA-87 never: the
+// node answers "intrinsic gas too low" (measured on Base Sepolia for 2,000,000 and 2,300,000).
+export function floorGas(data) { let z = 0; for (const b of data) if (b === 0) z++; return 21000 + 10 * (z + 4 * (data.length - z)); }
+export const looksLowGas = (text) => /intrinsic gas too low|floor data gas|gas limit too low|insufficient gas for floor/i.test(String(text));
 /** Wallet errors that come from a gas sponsor or relayer rather than from the chain. */
 export const looksSponsored = (text) => /relay|gas station|sponsor|paymaster|FAILED_TIMEOUT/i.test(String(text));
 

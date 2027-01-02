@@ -72,6 +72,7 @@
       <summary>ML-DSA-87 and sponsored gas</summary>
       <p>An ML-DSA-87 transaction carries about 72.5 KB of data. When a wallet pays the gas for you (MetaMask shows "Paid by MetaMask"), its relayer sends your call wrapped, and the data appears twice: about 147 KB. Base Sepolia refuses any transaction above 131,072 bytes, so that transaction is never included and the wallet reports a timeout. We measured both numbers. ML-DSA-65 carries about 41.6 KB, 85 KB when wrapped, and fits.</p>
       <p>So for ML-DSA-87 the fee has to be paid in ETH from your own account. MetaMask on desktop: open the fee row of the confirmation and choose ETH; it has to be done for every transaction. MetaMask Mobile gives no such choice on the confirmation, and on the two phones we tried the wallet setting that governs it ("Basic functionality") could not be switched off. So with MetaMask Mobile use ML-DSA-65.</p>
+      <p>An ML-DSA-87 transaction also needs a gas limit of about 2.4 million or more; the data alone costs 2.36 million. If your wallet's confirmation shows less (some wallets use a fixed 2,000,000 when their own estimate fails), raise it in the wallet's advanced settings before you confirm.</p>
     </details>
     <label><input type="checkbox" id="permanent"> I understand the level and the key cannot be changed later.</label>
     <button id="create">Create my backup code</button>
